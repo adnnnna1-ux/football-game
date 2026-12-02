@@ -1,35 +1,35 @@
 extends Node2D
 
-const W := 720.0
-const H := 1280.0
-const TOP := 70.0
-const BOT := 1210.0
-const LEFT := 40.0
-const RIGHT := 680.0
-const GOAL_L := 250.0
-const GOAL_R := 470.0
-const SPEED := 360.0
-const MATCH_TIME := 90.0
+const W: float = 720.0
+const H: float = 1280.0
+const TOP: float = 70.0
+const BOT: float = 1210.0
+const LEFT: float = 40.0
+const RIGHT: float = 680.0
+const GOAL_L: float = 250.0
+const GOAL_R: float = 470.0
+const SPEED: float = 360.0
+const MATCH_TIME: float = 90.0
 const MATE_BASE = [Vector2(170, 820), Vector2(550, 820), Vector2(260, 1000), Vector2(460, 1000)]
 const OPP_BASE = [Vector2(360, 110), Vector2(180, 250), Vector2(540, 250), Vector2(260, 420), Vector2(460, 420)]
 
 var font: Font
-var player := Vector2(360, 900)
-var ball := Vector2(360, 800)
-var ball_vel := Vector2.ZERO
-var owner := 0
+var player: Vector2 = Vector2(360, 900)
+var ball: Vector2 = Vector2(360, 800)
+var ball_vel: Vector2 = Vector2.ZERO
+var own: int = 0
 var mates: Array = []
 var opps: Array = []
-var score := [0, 0]
-var time_left := MATCH_TIME
-var touch_id := -1
-var target := Vector2.ZERO
-var has_target := false
-var cooldown := 0.0
-var msg := ""
-var msg_t := 0.0
-var pass_btn := Rect2(W - 250, H - 190, 210, 110)
-var shoot_btn := Rect2(40, H - 190, 210, 110)
+var score: Array = [0, 0]
+var time_left: float = MATCH_TIME
+var touch_id: int = -1
+var target: Vector2 = Vector2.ZERO
+var has_target: bool = false
+var cooldown: float = 0.0
+var msg: String = ""
+var msg_t: float = 0.0
+var pass_btn: Rect2 = Rect2(W - 250.0, H - 190.0, 210.0, 110.0)
+var shoot_btn: Rect2 = Rect2(40.0, H - 190.0, 210.0, 110.0)
 
 
 func _ready() -> void:
@@ -41,16 +41,16 @@ func _ready() -> void:
 
 
 func reset_kickoff() -> void:
-	player = Vector2(W * 0.5, 900)
-	ball = Vector2(W * 0.5, 800)
+	player = Vector2(W * 0.5, 900.0)
+	ball = Vector2(W * 0.5, 800.0)
 	ball_vel = Vector2.ZERO
-	owner = 0
+	own = 0
 	mates = MATE_BASE.duplicate()
 	opps = OPP_BASE.duplicate()
 
 
 func score_goal(team: int) -> void:
-	score[team] += 1
+	score[team] = int(score[team]) + 1
 	msg = "هدف!" if team == 0 else "هدف للخصم"
 	msg_t = 3.0
 	reset_kickoff()
@@ -59,7 +59,7 @@ func score_goal(team: int) -> void:
 func _physics_process(delta: float) -> void:
 	time_left -= delta
 	if time_left <= 0.0:
-		msg = "انتهت المباراة %d - %d" % [score[0], score[1]]
+		msg = "انتهت المباراة %d - %d" % [int(score[0]), int(score[1])]
 		msg_t = 4.0
 		time_left = MATCH_TIME
 		score = [0, 0]
@@ -73,7 +73,7 @@ func _physics_process(delta: float) -> void:
 
 
 func move_player(delta: float) -> void:
-	var dir := Vector2.ZERO
+	var dir: Vector2 = Vector2.ZERO
 	if has_target:
 		dir = target - player
 	if Input.is_key_pressed(KEY_LEFT):
@@ -91,53 +91,60 @@ func move_player(delta: float) -> void:
 
 
 func update_ai(delta: float) -> void:
-	var mchase := nearest(mates, ball)
+	var mchase: int = nearest(mates, ball)
 	for i in mates.size():
-		if owner == i + 1:
-			mates[i] = mates[i].move_toward(Vector2(W * 0.5, TOP), SPEED * 0.8 * delta)
-			if mates[i].y < 420.0 and randf() < 0.012:
-				kick_from(owner, Vector2(randf_range(GOAL_L + 25.0, GOAL_R - 25.0), TOP), 880.0)
+		var mp: Vector2 = mates[i]
+		if own == i + 1:
+			mates[i] = mp.move_toward(Vector2(W * 0.5, TOP), SPEED * 0.8 * delta)
+			if mp.y < 420.0 and randf() < 0.012:
+				kick_from(own, Vector2(randf_range(GOAL_L + 25.0, GOAL_R - 25.0), TOP), 880.0)
 			elif randf() < 0.004:
-				kick_from(owner, player, 480.0)
+				kick_from(own, player, 480.0)
 			continue
-		var goal: Vector2 = MATE_BASE[i] + (ball - MATE_BASE[i]) * 0.3
-		if owner == -1 and i == mchase:
+		var base: Vector2 = MATE_BASE[i]
+		var goal: Vector2 = base + (ball - base) * 0.3
+		if own == -1 and i == mchase:
 			goal = ball
-		mates[i] = mates[i].move_toward(goal, SPEED * 0.85 * delta)
+		mates[i] = mp.move_toward(goal, SPEED * 0.85 * delta)
 
-	var ochase := nearest(opps, ball)
+	var ochase: int = nearest(opps, ball)
 	for i in opps.size():
-		var id := i + 10
+		var id: int = i + 10
+		var op: Vector2 = opps[i]
 		if i == 0:
-			if owner == id and randf() < 0.02:
+			if own == id and randf() < 0.02:
 				kick_from(id, Vector2(W * 0.5, BOT), 700.0)
-			var keeper_x := clamp(ball.x, W * 0.5 - 120.0, W * 0.5 + 120.0)
-			opps[0] = opps[0].move_toward(Vector2(keeper_x, TOP + 30.0), SPEED * 0.9 * delta)
+			var keeper_x: float = clamp(ball.x, W * 0.5 - 120.0, W * 0.5 + 120.0)
+			opps[0] = op.move_toward(Vector2(keeper_x, TOP + 30.0), SPEED * 0.9 * delta)
 			continue
-		if owner == id:
-			opps[i] = opps[i].move_toward(Vector2(W * 0.5, BOT), SPEED * 0.8 * delta)
-			if opps[i].y > 800.0 and randf() < 0.012:
+		if own == id:
+			opps[i] = op.move_toward(Vector2(W * 0.5, BOT), SPEED * 0.8 * delta)
+			if op.y > 800.0 and randf() < 0.012:
 				kick_from(id, Vector2(randf_range(GOAL_L + 25.0, GOAL_R - 25.0), BOT), 880.0)
 			elif randf() < 0.004:
 				kick_from(id, opps[0], 480.0)
 			continue
-		var og: Vector2 = OPP_BASE[i] + (ball - OPP_BASE[i]) * 0.25
+		var obase: Vector2 = OPP_BASE[i]
+		var og: Vector2 = obase + (ball - obase) * 0.25
 		if i == ochase:
-			og = ball if owner == -1 else player
-		opps[i] = opps[i].move_toward(og, SPEED * 0.85 * delta)
+			og = ball if own == -1 else player
+		opps[i] = op.move_toward(og, SPEED * 0.85 * delta)
 
 
 func update_ball(delta: float) -> void:
-	if owner == 0:
+	if own == 0:
 		ball = player + Vector2(0, -22)
 		for i in opps.size():
-			if opps[i].distance_to(player) < 26.0 and randf() < 0.004:
-				owner = i + 10
+			var op: Vector2 = opps[i]
+			if op.distance_to(player) < 26.0 and randf() < 0.004:
+				own = i + 10
 				break
-	elif owner >= 10:
-		ball = opps[owner - 10] + Vector2(0, -18)
-	elif owner >= 1:
-		ball = mates[owner - 1] + Vector2(0, -18)
+	elif own >= 10:
+		var oc: Vector2 = opps[own - 10]
+		ball = oc + Vector2(0, -18)
+	elif own >= 1:
+		var mc: Vector2 = mates[own - 1]
+		ball = mc + Vector2(0, -18)
 	else:
 		ball += ball_vel * delta
 		ball_vel *= max(0.0, 1.0 - 1.4 * delta)
@@ -159,15 +166,17 @@ func update_ball(delta: float) -> void:
 
 func try_pickup() -> void:
 	if player.distance_to(ball) < 30.0:
-		owner = 0
+		own = 0
 		return
 	for i in mates.size():
-		if mates[i].distance_to(ball) < 26.0:
-			owner = i + 1
+		var mp: Vector2 = mates[i]
+		if mp.distance_to(ball) < 26.0:
+			own = i + 1
 			return
 	for i in opps.size():
-		if opps[i].distance_to(ball) < 26.0:
-			owner = i + 10
+		var op: Vector2 = opps[i]
+		if op.distance_to(ball) < 26.0:
+			own = i + 10
 			return
 
 
@@ -175,48 +184,53 @@ func pos_of(id: int) -> Vector2:
 	if id == 0:
 		return player
 	if id >= 10:
-		return opps[id - 10]
-	return mates[id - 1]
+		var oc: Vector2 = opps[id - 10]
+		return oc
+	var mc: Vector2 = mates[id - 1]
+	return mc
 
 
 func kick_from(id: int, to: Vector2, power: float) -> void:
-	var from := pos_of(id)
-	var dir := (to - from).normalized()
+	var from: Vector2 = pos_of(id)
+	var dir: Vector2 = (to - from).normalized()
 	if dir == Vector2.ZERO:
 		dir = Vector2(0, -1)
 	ball = from + dir * 30.0
 	ball_vel = dir * power
-	owner = -1
+	own = -1
 	cooldown = 0.3
 
 
 func kick_pass() -> void:
-	if owner != 0:
+	if own != 0:
 		return
-	var best := -1
-	var bd := 99999.0
+	var best: int = -1
+	var bd: float = 99999.0
 	for i in mates.size():
-		var d: float = mates[i].distance_to(player)
+		var mp: Vector2 = mates[i]
+		var d: float = mp.distance_to(player)
 		if d > 60.0 and d < bd:
 			bd = d
 			best = i
 	if best == -1:
 		kick_from(0, player + Vector2(0, -300), 480.0)
 	else:
-		kick_from(0, mates[best], 520.0)
+		var bt: Vector2 = mates[best]
+		kick_from(0, bt, 520.0)
 
 
 func kick_shoot() -> void:
-	if owner != 0:
+	if own != 0:
 		return
 	kick_from(0, Vector2(randf_range(GOAL_L + 25.0, GOAL_R - 25.0), TOP), 980.0)
 
 
 func nearest(arr: Array, p: Vector2) -> int:
-	var best := -1
-	var bd := 99999.0
+	var best: int = -1
+	var bd: float = 99999.0
 	for i in arr.size():
-		var d: float = arr[i].distance_to(p)
+		var q: Vector2 = arr[i]
+		var d: float = q.distance_to(p)
 		if d < bd:
 			bd = d
 			best = i
@@ -252,7 +266,7 @@ func _draw() -> void:
 	for i in 12:
 		if i % 2 == 0:
 			draw_rect(Rect2(0, TOP + i * (BOT - TOP) / 12.0, W, (BOT - TOP) / 12.0), Color("#218c41"))
-	var line := Color(1, 1, 1, 0.9)
+	var line: Color = Color(1, 1, 1, 0.9)
 	draw_rect(Rect2(LEFT, TOP, RIGHT - LEFT, BOT - TOP), line, false, 4.0)
 	draw_line(Vector2(LEFT, H * 0.5), Vector2(RIGHT, H * 0.5), line, 4.0)
 	draw_arc(Vector2(W * 0.5, H * 0.5), 90.0, 0.0, TAU, 64, line, 4.0)
@@ -261,16 +275,18 @@ func _draw() -> void:
 	draw_rect(Rect2(GOAL_L, TOP - 16.0, GOAL_R - GOAL_L, 16.0), Color.WHITE)
 	draw_rect(Rect2(GOAL_L, BOT, GOAL_R - GOAL_L, 16.0), Color.WHITE)
 	for m in mates:
-		player_dot(m, Color("#2ecc71"), false)
+		var mp: Vector2 = m
+		player_dot(mp, Color("#2ecc71"), false)
 	for o in opps:
-		player_dot(o, Color("#e74c3c"), false)
+		var op: Vector2 = o
+		player_dot(op, Color("#e74c3c"), false)
 	player_dot(player, Color("#f5c542"), true)
 	draw_circle(ball, 12.0, Color.WHITE)
 	draw_arc(ball, 12.0, 0.0, TAU, 20, Color.BLACK, 2.0)
 	button(pass_btn, "تمرير")
 	button(shoot_btn, "تسديد")
 	draw_rect(Rect2(W * 0.5 - 150.0, 8.0, 300.0, 56.0), Color(0, 0, 0, 0.6))
-	var clock := "%d - %d    %02d:%02d" % [score[0], score[1], int(time_left) / 60, int(time_left) % 60]
+	var clock: String = "%d - %d    %02d:%02d" % [int(score[0]), int(score[1]), int(time_left) / 60, int(time_left) % 60]
 	draw_string(font, Vector2(W * 0.5 - 140.0, 48.0), clock, HORIZONTAL_ALIGNMENT_CENTER, 280.0, 34, Color.WHITE)
 	if msg_t > 0.0:
 		draw_string(font, Vector2(0, H * 0.5 - 40.0), msg, HORIZONTAL_ALIGNMENT_CENTER, W, 48, Color.YELLOW)
@@ -279,7 +295,7 @@ func _draw() -> void:
 func player_dot(p: Vector2, col: Color, hl: bool) -> void:
 	draw_circle(p + Vector2(0, 6), 20.0, Color(0, 0, 0, 0.3))
 	draw_circle(p, 20.0, col)
-	var border := Color.WHITE if hl else Color(0, 0, 0, 0.6)
+	var border: Color = Color.WHITE if hl else Color(0, 0, 0, 0.6)
 	draw_arc(p, 20.0, 0.0, TAU, 24, border, 2.5)
 
 
