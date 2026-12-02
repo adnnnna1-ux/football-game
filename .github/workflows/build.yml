@@ -39,10 +39,17 @@ jobs:
           EOT
           cat "$HOME/.config/godot/editor_settings-4.2.tres"
 
+      - name: Show Android SDK details
+        run: |
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          ls "$ANDROID_HOME/build-tools" || true
+          ls "$ANDROID_HOME/platforms" || true
+          which apksigner || true
+
       - name: Export APK
         run: |
           mkdir -p build
-          /tmp/godot/Godot_v4.2.2-stable_linux.x86_64 --headless --path . --export-debug "Android" build/game.apk
+          /tmp/godot/Godot_v4.2.2-stable_linux.x86_64 --headless --verbose --path . --export-debug "Android" build/game.apk
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
