@@ -28,8 +28,8 @@ jobs:
       - name: Configure Java and Android SDK paths for Godot
         run: |
           mkdir -p "$HOME/.config/godot"
-          JAVA_BIN=$(readlink -f "$(which javac)")
-          JAVA_DIR=$(dirname "$(dirname "$JAVA_BIN")")
+          JAVA_DIR=/usr/lib/jvm/temurin-17-jdk-amd64
+          ls "$JAVA_DIR/bin/javac"
           cat > "$HOME/.config/godot/editor_settings-4.2.tres" << EOT
           [gd_resource type="EditorSettings" format=3]
 
