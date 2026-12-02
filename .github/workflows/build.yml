@@ -45,6 +45,14 @@ jobs:
           ls "$ANDROID_HOME/build-tools" || true
           ls "$ANDROID_HOME/platforms" || true
           which apksigner || true
+          echo "--- templates ---"
+          ls -la "$HOME/.local/share/godot/export_templates/4.2.2.stable/" || true
+          echo "--- keystore ---"
+          ls -la debug.keystore || true
+          echo "--- editor settings ---"
+          cat "$HOME/.config/godot/editor_settings-4.2.tres" || true
+          echo "--- java ---"
+          javac -version || true
 
       - name: Export APK
         run: |
