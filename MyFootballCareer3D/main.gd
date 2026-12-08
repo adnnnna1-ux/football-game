@@ -38,8 +38,14 @@ var crowd_arm_base_z: Array[float] = []
 var crowd_clock := 0.0
 var player_action_animation := ""
 var player_action_timer := 0.0
+var match_over := false
+var career_goals := 0
+var career_matches := 0
+var career_xp := 0
+var player_rating := 40
 
 func _ready() -> void:
+	_load_career()
 	_build_world()
 	_build_player()
 	_build_opponents()
@@ -50,7 +56,10 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	_animate_crowd(delta)
 	player_action_timer = maxf(0.0, player_action_timer - delta)
-	match_time = maxf(0.0, match_time - delta)
+	if not match_over:
+		match_time = maxf(0.0, match_time - delta)
+		if match_time <= 0.0:
+			_finish_match()
 	goal_message_time = maxf(0.0, goal_message_time - delta)
 	if shot_charging:
 		shot_charge = minf(1.0, shot_charge + delta * 0.72)
@@ -71,7 +80,7 @@ func _process(delta: float) -> void:
 		message.visible = goal_message_time > 0.0
 
 func _physics_process(delta: float) -> void:
-	if not player:
+	if match_over or not player:
 		return
 	var direction := Vector3(
 		float(held["right"]) - float(held["left"]),
@@ -627,6 +636,38 @@ func _build_hud() -> void:
 	shot_bar.show_percentage = false
 	bottom.add_child(shot_bar)
 
+	var result_panel := PanelContainer.new()
+	result_panel.name = "MatchResult"
+	result_panel.set_anchors_preset(Control.PRESET_CENTER)
+	result_panel.position = Vector2(-230, -155)
+	result_panel.custom_minimum_size = Vector2(460, 310)
+	result_panel.visible = false
+	layer.add_child(result_panel)
+	var result_layout := VBoxContainer.new()
+	result_layout.add_theme_constant_override("separation", 14)
+	result_panel.add_child(result_layout)
+	var result_title := Label.new()
+	result_title.name = "ResultTitle"
+	result_title.text = "انتهت المباراة"
+	result_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	result_title.add_theme_font_size_override("font_size", 30)
+	result_layout.add_child(result_title)
+	var result_score := Label.new()
+	result_score.name = "ResultScore"
+	result_score.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	result_score.add_theme_font_size_override("font_size", 26)
+	result_layout.add_child(result_score)
+	var result_stats := Label.new()
+	result_stats.name = "ResultStats"
+	result_stats.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	result_stats.add_theme_font_size_override("font_size", 18)
+	result_layout.add_child(result_stats)
+	var continue_button := Button.new()
+	continue_button.text = "مباراة جديدة"
+	continue_button.custom_minimum_size = Vector2(0, 54)
+	continue_button.pressed.connect(_restart_match)
+	result_layout.add_child(continue_button)
+
 func _add_pad_button(parent: GridContainer, caption: String, action: String) -> void:
 	var b := Button.new()
 	b.text = caption
@@ -861,3 +902,72 @@ func _register_goal(message_text: String) -> void:
 	ball.global_position = Vector3(-3.5, 0.55, 0)
 	player.global_position = Vector3(-7.0, 0.15, 0)
 	player.velocity = Vector3.ZERO
+
+func _load_career() -> void:
+	var save := ConfigFile.new()
+	if save.load("user://career_save.cfg") != OK:
+		return
+	career_goals = int(save.get_value("career", "goals", 0))
+	career_matches = int(save.get_value("career", "matches", 0))
+	career_xp = int(save.get_value("career", "xp", 0))
+	player_rating = int(save.get_value("career", "rating", 40))
+
+func _save_career() -> void:
+	var save := ConfigFile.new()
+	save.set_value("career", "goals", career_goals)
+	save.set_value("career", "matches", career_matches)
+	save.set_value("career", "xp", career_xp)
+	save.set_value("career", "rating", player_rating)
+	var error := save.save("user://career_save.cfg")
+	if error != OK:
+		push_warning("Career save failed: %s" % error)
+
+func _finish_match() -> void:
+	if match_over:
+		return
+	match_over = true
+	career_matches += 1
+	career_goals += score
+	var match_xp := 40 + score * 25
+	if score > conceded:
+		match_xp += 35
+	elif score == conceded:
+		match_xp += 15
+	career_xp += match_xp
+	player_rating = mini(99, 40 + int(career_xp / 120))
+	_save_career()
+	var panel := get_node_or_null("HUD/MatchResult")
+	if panel:
+		panel.visible = true
+		panel.get_node("ResultScore").text = "%d  -  %d" % [score, conceded]
+		panel.get_node("ResultStats").text = "تقييم اللاعب: %d/99\nخبرة المباراة: +%d XP\nإجمالي الخبرة: %d XP\nالأهداف في المسيرة: %d" % [player_rating, match_xp, career_xp, career_goals]
+	var title := panel.get_node_or_null("ResultTitle") if panel else null
+	if title:
+		title.text = "فوز مستحق!" if score > conceded else ("تعادل" if score == conceded else "انتهت المباراة")
+
+func _restart_match() -> void:
+	score = 0
+	conceded = 0
+	match_time = 90.0
+	match_over = false
+	stamina = 100.0
+	shot_charge = 0.0
+	shot_charging = false
+	goal_message_time = 0.0
+	player.global_position = Vector3(-7.0, 0.15, 0.0)
+	player.velocity = Vector3.ZERO
+	ball.global_position = Vector3(-3.5, 0.55, 0.0)
+	ball.linear_velocity = Vector3.ZERO
+	ball.angular_velocity = Vector3.ZERO
+	for i in range(opponents.size()):
+		opponents[i].global_position = [Vector3(7.0, 0.15, -7.0), Vector3(10.0, 0.15, -2.4), Vector3(10.0, 0.15, 2.4), Vector3(7.0, 0.15, 7.0)][i]
+		opponents[i].velocity = Vector3.ZERO
+	if goalkeeper:
+		goalkeeper.global_position = Vector3(FIELD_LENGTH / 2.0 - 1.1, 0.15, 0.0)
+		goalkeeper.velocity = Vector3.ZERO
+	var panel := get_node_or_null("HUD/MatchResult")
+	if panel:
+		panel.visible = false
+	var score_label := get_node_or_null("HUD/Top/Score")
+	if score_label:
+		score_label.text = "   0  -  0   "
