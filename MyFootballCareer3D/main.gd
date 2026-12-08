@@ -33,6 +33,8 @@ var player_model: Node3D
 var player_anim: AnimationPlayer
 var crowd_arm_pivots: Array[Node3D] = []
 var crowd_torso_nodes: Array[Node3D] = []
+var crowd_torso_base_y: Array[float] = []
+var crowd_arm_base_z: Array[float] = []
 var crowd_clock := 0.0
 
 func _ready() -> void:
@@ -236,6 +238,7 @@ func _build_crowd() -> void:
 				torso.material_override = shirt_material
 				add_child(torso)
 				crowd_torso_nodes.append(torso)
+				crowd_torso_base_y.append(seat_y)
 				var spectator := MeshInstance3D.new()
 				spectator.mesh = head_mesh
 				spectator.position = Vector3(seat_x, seat_y + 0.43, seat_z)
@@ -257,6 +260,7 @@ func _build_crowd() -> void:
 						arm.material_override = shirt_material
 						arm_pivot.add_child(arm)
 						crowd_arm_pivots.append(arm_pivot)
+						crowd_arm_base_z.append(arm_pivot.rotation.z)
 
 
 func _animate_crowd(delta: float) -> void:
@@ -265,11 +269,11 @@ func _animate_crowd(delta: float) -> void:
 		var pivot := crowd_arm_pivots[i]
 		var wave := sin(crowd_clock * 4.0 + float(i) * 0.37)
 		pivot.rotation.x = wave * 0.28
-		pivot.rotation.z += sin(crowd_clock * 2.2 + float(i) * 0.19) * delta * 0.12
+		pivot.rotation.z = crowd_arm_base_z[i] + sin(crowd_clock * 2.2 + float(i) * 0.19) * 0.12
 	for i in range(crowd_torso_nodes.size()):
 		var torso := crowd_torso_nodes[i]
 		var phase := crowd_clock * 2.4 + float(i) * 0.23
-		torso.position.y += sin(phase) * delta * 0.035
+		torso.position.y = crowd_torso_base_y[i] + sin(phase) * 0.045
 
 func _build_stadium_details() -> void:
 	# Stadium architecture: roof canopy, steel trusses, LED advertising and a central scoreboard.
