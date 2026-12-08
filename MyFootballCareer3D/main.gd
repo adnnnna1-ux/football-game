@@ -36,6 +36,8 @@ var crowd_torso_nodes: Array[Node3D] = []
 var crowd_torso_base_y: Array[float] = []
 var crowd_arm_base_z: Array[float] = []
 var crowd_clock := 0.0
+var player_action_animation := ""
+var player_action_timer := 0.0
 
 func _ready() -> void:
 	_build_world()
@@ -47,6 +49,7 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	_animate_crowd(delta)
+	player_action_timer = maxf(0.0, player_action_timer - delta)
 	match_time = maxf(0.0, match_time - delta)
 	goal_message_time = maxf(0.0, goal_message_time - delta)
 	if shot_charging:
@@ -448,6 +451,9 @@ func _play_player_clip(clip_name: String) -> void:
 func _update_real_player_animation(moving: bool, sprinting: bool) -> void:
 	if not player_anim:
 		return
+	if player_action_timer > 0.0 and player_action_animation != "":
+		_play_player_clip(player_action_animation)
+		return
 	if not moving:
 		_play_player_clip("Idle")
 	elif sprinting:
@@ -790,6 +796,8 @@ func _release_shot() -> void:
 	if player.global_position.distance_to(ball.global_position) < 3.2:
 		var forward := -player.global_transform.basis.z
 		kick_animation = 1.0
+		player_action_animation = "Kick"
+		player_action_timer = 0.72
 		_play_player_clip("Kick")
 		var power := lerpf(7.0, KICK_POWER * 1.85, shot_charge)
 		var lift := lerpf(0.08, 0.42, shot_charge)
@@ -839,6 +847,8 @@ func _check_goal() -> void:
 
 func _register_goal(message_text: String) -> void:
 	goal_message_time = 1.8
+	player_action_animation = "Celebrate"
+	player_action_timer = 1.8
 	_play_player_clip("Celebrate")
 	var message := get_node_or_null("HUD/GoalMessage")
 	if message:
