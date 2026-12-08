@@ -17,6 +17,7 @@ var conceded := 0
 var goal_message_time := 0.0
 var stamina := 100.0
 var sprint_held := false
+var camera_yaw_offset := 0.0
 var run_cycle := 0.0
 var leg_pivots: Array[Node3D] = []
 var arm_pivots: Array[Node3D] = []
@@ -64,7 +65,7 @@ func _physics_process(delta: float) -> void:
 	player.move_and_slide()
 	_update_dribble_assist(delta, direction)
 	if direction.length() > 0.1:
-		player.rotation.y = atan2(direction.x, direction.z)
+		player.rotation.y = atan2(-direction.x, -direction.z)
 	var moving := direction.length() > 0.1
 	if moving:
 		run_cycle += delta * 10.5
@@ -76,8 +77,15 @@ func _physics_process(delta: float) -> void:
 		arm_pivots[i].rotation.x = sin(run_cycle + (0.0 if i == 1 else PI)) * (0.48 if moving else 0.025)
 	if camera_pivot:
 		camera_pivot.global_position = camera_pivot.global_position.lerp(player.global_position + Vector3(0, 1.35, 0), 8.5 * delta)
-		camera_pivot.rotation.y = lerp_angle(camera_pivot.rotation.y, player.rotation.y + PI, 5.0 * delta)
+		camera_pivot.rotation.y = lerp_angle(camera_pivot.rotation.y, player.rotation.y + PI + camera_yaw_offset, 5.0 * delta)
 	_check_goal()
+
+func _unhandled_input(event: InputEvent) -> void:
+	# Drag anywhere on the gameplay view to orbit the follow camera on touch devices.
+	if event is InputEventScreenDrag:
+		camera_yaw_offset = wrapf(camera_yaw_offset - event.relative.x * 0.006, -PI, PI)
+	elif event is InputEventMouseMotion and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT):
+		camera_yaw_offset = wrapf(camera_yaw_offset - event.relative.x * 0.006, -PI, PI)
 
 func _mat(color: Color, roughness := 0.85) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
