@@ -198,6 +198,7 @@ func _build_world() -> void:
 		for row in range(4):
 			_box(self, "StandTier", Vector3(FIELD_LENGTH + 9, 0.18, 4.5), Vector3(0, 0.4 + row * 1.25, side * 16.2), _mat(Color(0.07 + row*0.012, 0.12 + row*0.012, 0.18 + row*0.015)))
 	_build_crowd()
+	_build_stadium_details()
 	# Floodlight towers
 	for x in [-23.0, 23.0]:
 		for z in [-15.0, 15.0]:
@@ -218,11 +219,64 @@ func _build_crowd() -> void:
 	for side in [-1.0, 1.0]:
 		for row in range(4):
 			for col in range(45):
+				var seat_x := -21.0 + col * 0.96
+				var seat_y := 0.76 + row * 1.18
+				var seat_z := side * (14.8 + row * 0.12)
+				var shirt_material: Material = palette[(col * 7 + row * 3 + int(side + 1.0)) % palette.size()]
+				var torso := MeshInstance3D.new()
+				var torso_mesh := CapsuleMesh.new()
+				torso_mesh.radius = 0.17
+				torso_mesh.height = 0.62
+				torso.mesh = torso_mesh
+				torso.position = Vector3(seat_x, seat_y, seat_z)
+				torso.material_override = shirt_material
+				add_child(torso)
 				var spectator := MeshInstance3D.new()
 				spectator.mesh = head_mesh
-				spectator.position = Vector3(-21.0 + col * 0.96, 1.0 + row * 1.18, side * (14.8 + row * 0.12))
-				spectator.material_override = palette[(col * 7 + row * 3 + int(side + 1.0)) % palette.size()]
+				spectator.position = Vector3(seat_x, seat_y + 0.43, seat_z)
+				spectator.material_override = _mat(Color(0.62, 0.43, 0.31))
 				add_child(spectator)
+				# Raised arms give the stands a readable cheering silhouette.
+				if (col + row * 3) % 7 == 0:
+					for arm_side in [-1.0, 1.0]:
+						var arm := MeshInstance3D.new()
+						var arm_mesh := CapsuleMesh.new()
+						arm_mesh.radius = 0.055
+						arm_mesh.height = 0.52
+						arm.mesh = arm_mesh
+						arm.position = Vector3(seat_x + arm_side * 0.23, seat_y + 0.52, seat_z)
+						arm.rotation.z = arm_side * -0.48
+						arm.material_override = shirt_material
+						add_child(arm)
+
+func _build_stadium_details() -> void:
+	# Stadium architecture: roof canopy, steel trusses, LED advertising and a central scoreboard.
+	var steel := _mat(Color(0.12, 0.16, 0.21), 0.48)
+	var roof := _mat(Color(0.045, 0.075, 0.11), 0.62)
+	var led := _mat(Color(0.02, 0.42, 0.62), 0.35)
+	var board_red := _mat(Color(0.78, 0.08, 0.055), 0.42)
+	for side in [-1.0, 1.0]:
+		_box(self, "RoofCanopy", Vector3(FIELD_LENGTH + 13.0, 0.42, 7.2), Vector3(0, 7.15, side * 17.4), roof)
+		for x in range(-22, 24, 4):
+			_box(self, "RoofRib", Vector3(0.16, 3.0, 7.5), Vector3(float(x), 5.6, side * 17.4), steel)
+		_box(self, "LEDPerimeterBoard", Vector3(FIELD_LENGTH + 1.0, 0.62, 0.22), Vector3(0, 0.42, side * 13.55), led)
+		_box(self, "LowerSafetyBarrier", Vector3(FIELD_LENGTH + 1.0, 0.72, 0.18), Vector3(0, 0.05, side * 13.85), steel)
+	# End-stand roof sections and a large stadium screen.
+	for side in [-1.0, 1.0]:
+		_box(self, "EndRoof", Vector3(7.0, 0.4, FIELD_WIDTH + 10.0), Vector3(side * 24.0, 7.0, 0), roof)
+		_box(self, "EndRoofSupport", Vector3(0.3, 5.5, 0.3), Vector3(side * 24.0, 3.7, 0), steel)
+	var screen_frame := _mat(Color(0.012, 0.025, 0.04), 0.3)
+	_box(self, "ScoreboardFrame", Vector3(0.22, 3.2, 8.0), Vector3(0, 8.7, -19.2), screen_frame)
+	_box(self, "ScoreboardScreen", Vector3(0.08, 2.65, 7.35), Vector3(0.14, 8.7, -19.2), led)
+	# Team benches and technical area outside the near touchline.
+	_box(self, "TechnicalArea", Vector3(12.0, 0.08, 2.0), Vector3(0, -0.02, 14.8), _mat(Color(0.18, 0.22, 0.25)))
+	for x in [-4.5, -3.0, -1.5, 0.0, 1.5, 3.0, 4.5]:
+		_box(self, "BenchSeat", Vector3(1.25, 0.12, 0.5), Vector3(x, 0.45, 15.1), _mat(Color(0.08, 0.14, 0.2)))
+	# Corner flags.
+	for x in [-FIELD_LENGTH / 2.0, FIELD_LENGTH / 2.0]:
+		for z in [-FIELD_WIDTH / 2.0, FIELD_WIDTH / 2.0]:
+			_box(self, "CornerFlagPole", Vector3(0.045, 1.45, 0.045), Vector3(x, 0.72, z), _mat(Color(0.9, 0.9, 0.86)))
+			_box(self, "CornerFlagCloth", Vector3(0.48, 0.28, 0.035), Vector3(x + (0.22 if x < 0 else -0.22), 1.28, z), board_red)
 
 func _build_goal(x: float, material: Material) -> void:
 	for z in [-3.2, 3.2]:
