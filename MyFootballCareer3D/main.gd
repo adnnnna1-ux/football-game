@@ -282,6 +282,16 @@ func _build_goal(x: float, material: Material) -> void:
 	for z in [-3.2, 3.2]:
 		_box(self, "GoalPost", Vector3(0.18, 2.5, 0.18), Vector3(x, 1.15, z), material)
 	_box(self, "GoalCrossbar", Vector3(0.18, 0.18, 6.4), Vector3(x, 2.4, 0), material)
+	# Visible goal net lattice behind the goal line.
+	var net_material := _mat(Color(0.78, 0.84, 0.88, 0.72), 0.9)
+	var back_x := x + (1.25 if x > 0.0 else -1.25)
+	for y_step in range(1, 9):
+		var y := float(y_step) * 0.27
+		_box(self, "GoalNetVertical", Vector3(0.035, 0.025, 6.35), Vector3(back_x, y, 0), net_material)
+	for z_step in range(-11, 12):
+		var z := float(z_step) * 0.27
+		_box(self, "GoalNetHorizontal", Vector3(0.035, 2.25, 0.025), Vector3(back_x, 1.15, z), net_material)
+	_box(self, "GoalNetRoof", Vector3(1.25, 0.035, 6.35), Vector3(x + (0.62 if x > 0.0 else -0.62), 2.42, 0), net_material)
 
 func _build_player() -> void:
 	player = CharacterBody3D.new()
@@ -431,8 +441,28 @@ func _build_ball() -> void:
 	sphere_mesh.radius = 0.32
 	sphere_mesh.height = 0.64
 	visual.mesh = sphere_mesh
-	visual.material_override = _mat(Color(0.96, 0.96, 0.9))
+	visual.material_override = _mat(Color(0.96, 0.96, 0.9), 0.42)
 	ball.add_child(visual)
+	# Dark inset-style panels make the ball read as a football instead of a plain sphere.
+	var panel_material := _mat(Color(0.035, 0.045, 0.055), 0.38)
+	var panel_positions := [
+		Vector3(0.0, 0.0, -0.305), Vector3(0.0, 0.0, 0.305),
+		Vector3(0.29, 0.0, 0.0), Vector3(-0.29, 0.0, 0.0),
+		Vector3(0.0, 0.29, 0.0), Vector3(0.0, -0.29, 0.0),
+		Vector3(0.19, 0.19, 0.17), Vector3(-0.19, 0.19, -0.17),
+		Vector3(0.19, -0.19, -0.17), Vector3(-0.19, -0.19, 0.17)
+	]
+	for panel_pos in panel_positions:
+		var panel := MeshInstance3D.new()
+		var panel_mesh := SphereMesh.new()
+		panel_mesh.radius = 0.075
+		panel_mesh.height = 0.045
+		panel.mesh = panel_mesh
+		panel.scale = Vector3(1.0, 0.55, 0.35)
+		panel.position = panel_pos
+		panel.look_at(panel_pos * 2.0, Vector3.UP)
+		panel.material_override = panel_material
+		ball.add_child(panel)
 
 func _build_camera() -> void:
 	camera_pivot = Node3D.new()
@@ -562,7 +592,23 @@ func _build_hud() -> void:
 func _add_pad_button(parent: GridContainer, caption: String, action: String) -> void:
 	var b := Button.new()
 	b.text = caption
-	b.custom_minimum_size = Vector2(58, 54)
+	b.custom_minimum_size = Vector2(66, 62)
+	b.add_theme_font_size_override("font_size", 24)
+	b.add_theme_color_override("font_color", Color(0.96, 0.98, 1.0))
+	var normal := StyleBoxFlat.new()
+	normal.bg_color = Color(0.035, 0.09, 0.15, 0.88)
+	normal.border_color = Color(0.32, 0.72, 0.92, 0.9)
+	normal.set_border_width_all(2)
+	normal.set_corner_radius_all(14)
+	normal.content_margin_left = 8.0
+	normal.content_margin_right = 8.0
+	normal.content_margin_top = 6.0
+	normal.content_margin_bottom = 6.0
+	var pressed := normal.duplicate() as StyleBoxFlat
+	pressed.bg_color = Color(0.08, 0.32, 0.48, 0.96)
+	b.add_theme_stylebox_override("normal", normal)
+	b.add_theme_stylebox_override("hover", pressed)
+	b.add_theme_stylebox_override("pressed", pressed)
 	if action != "":
 		b.button_down.connect(func(): held[action] = true)
 		b.button_up.connect(func(): held[action] = false)
