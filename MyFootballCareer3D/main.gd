@@ -373,7 +373,7 @@ func _build_player() -> void:
 	_try_load_real_player()
 
 func _try_load_real_player() -> void:
-	var model_path := "res://assets/footballer.glb"
+	var model_path := "res://assets/mint_footballer.glb"
 	if not ResourceLoader.exists(model_path):
 		push_warning("Real player asset missing: add assets/footballer.glb. Using temporary mannequin.")
 		return
@@ -387,7 +387,7 @@ func _try_load_real_player() -> void:
 		return
 	player_model.name = "RiggedFootballer"
 	player_model.position = Vector3.ZERO
-	player_model.scale = Vector3.ONE
+	player_model.scale = Vector3(0.95, 0.95, 0.95)
 	player.add_child(player_model)
 	# Keep the collision capsule, remove only the temporary visual mannequin.
 	for child in player.get_children():
