@@ -151,6 +151,16 @@ func _build_world() -> void:
 	var white := _mat(Color(0.92, 0.95, 0.88))
 	var dark := _mat(Color(0.025, 0.055, 0.075))
 	_box(self, "Pitch", Vector3(FIELD_LENGTH, 0.25, FIELD_WIDTH), Vector3(0, -0.18, 0), grass)
+	# Physical pitch collider: without this, the player and ball fall through the visual grass.
+	var pitch_body := StaticBody3D.new()
+	pitch_body.name = "PitchCollision"
+	pitch_body.position = Vector3(0, -0.18, 0)
+	var pitch_shape := CollisionShape3D.new()
+	var pitch_box := BoxShape3D.new()
+	pitch_box.size = Vector3(FIELD_LENGTH, 0.25, FIELD_WIDTH)
+	pitch_shape.shape = pitch_box
+	pitch_body.add_child(pitch_shape)
+	add_child(pitch_body)
 	for i in range(8):
 		var x := -FIELD_LENGTH / 2.0 + (i + 0.5) * FIELD_LENGTH / 8.0
 		_box(self, "MowingStripe", Vector3(FIELD_LENGTH / 8.0, 0.012, FIELD_WIDTH), Vector3(x, -0.045, 0), stripe if i % 2 == 0 else grass)
