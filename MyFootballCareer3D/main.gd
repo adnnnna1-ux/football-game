@@ -1,0 +1,300 @@
+extends Node3D
+
+# My Football Career 3D — first playable foundation
+const FIELD_LENGTH := 42.0
+const FIELD_WIDTH := 26.0
+const MOVE_SPEED := 7.0
+const KICK_POWER := 12.5
+
+var player: CharacterBody3D
+var ball: RigidBody3D
+var camera_pivot: Node3D
+var held := {"up": false, "down": false, "left": false, "right": false}
+var match_time := 90.0
+var score := 0
+
+func _ready() -> void:
+	_build_world()
+	_build_player()
+	_build_ball()
+	_build_camera()
+	_build_hud()
+
+func _process(delta: float) -> void:
+	match_time = maxf(0.0, match_time - delta)
+	var clock := get_node_or_null("HUD/Top/Clock")
+	if clock:
+		clock.text = "%02d:%02d" % [int(match_time) / 60, int(match_time) % 60]
+
+func _physics_process(delta: float) -> void:
+	if not player:
+		return
+	var direction := Vector3(
+		float(held["right"]) - float(held["left"]),
+		0.0,
+		float(held["down"]) - float(held["up"])
+	).normalized()
+	player.velocity.x = direction.x * MOVE_SPEED
+	player.velocity.z = direction.z * MOVE_SPEED
+	if not player.is_on_floor():
+		player.velocity.y -= 22.0 * delta
+	else:
+		player.velocity.y = -0.2
+	player.move_and_slide()
+	if direction.length() > 0.1:
+		player.rotation.y = atan2(direction.x, direction.z)
+	if camera_pivot:
+		camera_pivot.global_position = camera_pivot.global_position.lerp(player.global_position + Vector3(0, 1.3, 0), 7.0 * delta)
+
+func _mat(color: Color, roughness := 0.85) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = color
+	m.roughness = roughness
+	return m
+
+func _box(parent: Node3D, name: String, size: Vector3, pos: Vector3, material: Material) -> MeshInstance3D:
+	var mesh := BoxMesh.new()
+	mesh.size = size
+	var node := MeshInstance3D.new()
+	node.name = name
+	node.mesh = mesh
+	node.position = pos
+	node.material_override = material
+	parent.add_child(node)
+	return node
+
+func _build_world() -> void:
+	var env := WorldEnvironment.new()
+	var environment := Environment.new()
+	environment.background_mode = Environment.BG_SKY
+	environment.sky = Sky.new()
+	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	environment.ambient_light_color = Color(0.55, 0.65, 0.78)
+	environment.ambient_light_energy = 0.65
+	env.environment = environment
+	add_child(env)
+
+	var sun := DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-48, -28, 0)
+	sun.light_energy = 1.35
+	sun.shadow_enabled = true
+	add_child(sun)
+
+	var grass := _mat(Color(0.075, 0.34, 0.16))
+	var stripe := _mat(Color(0.09, 0.39, 0.19))
+	var white := _mat(Color(0.92, 0.95, 0.88))
+	var dark := _mat(Color(0.025, 0.055, 0.075))
+	_box(self, "Pitch", Vector3(FIELD_LENGTH, 0.25, FIELD_WIDTH), Vector3(0, -0.18, 0), grass)
+	for i in range(8):
+		var x := -FIELD_LENGTH / 2.0 + (i + 0.5) * FIELD_LENGTH / 8.0
+		_box(self, "MowingStripe", Vector3(FIELD_LENGTH / 8.0, 0.012, FIELD_WIDTH), Vector3(x, -0.045, 0), stripe if i % 2 == 0 else grass)
+	# Touchlines and halfway line
+	_box(self, "NearLine", Vector3(FIELD_LENGTH, 0.025, 0.12), Vector3(0, -0.035, FIELD_WIDTH/2), white)
+	_box(self, "FarLine", Vector3(FIELD_LENGTH, 0.025, 0.12), Vector3(0, -0.035, -FIELD_WIDTH/2), white)
+	_box(self, "LeftLine", Vector3(0.12, 0.025, FIELD_WIDTH), Vector3(-FIELD_LENGTH/2, -0.035, 0), white)
+	_box(self, "RightLine", Vector3(0.12, 0.025, FIELD_WIDTH), Vector3(FIELD_LENGTH/2, -0.035, 0), white)
+	_box(self, "Halfway", Vector3(0.10, 0.025, FIELD_WIDTH), Vector3(0, -0.035, 0), white)
+	# Centre circle
+	var ring := MeshInstance3D.new()
+	var torus := TorusMesh.new()
+	torus.inner_radius = 3.8
+	torus.outer_radius = 3.9
+	ring.mesh = torus
+	ring.rotation.x = PI / 2
+	ring.position.y = -0.025
+	ring.material_override = white
+	add_child(ring)
+	# Penalty boxes and goals
+	for side in [-1.0, 1.0]:
+		var gx := side * (FIELD_LENGTH/2.0 - 0.25)
+		_box(self, "PenaltyFront", Vector3(0.10, 0.025, 14.0), Vector3(side * (FIELD_LENGTH/2.0 - 5.5), -0.03, 0), white)
+		_box(self, "PenaltyTop", Vector3(11.0, 0.025, 0.10), Vector3(side * (FIELD_LENGTH/2.0 - 5.5), -0.03, -7), white)
+		_box(self, "PenaltyBottom", Vector3(11.0, 0.025, 0.10), Vector3(side * (FIELD_LENGTH/2.0 - 5.5), -0.03, 7), white)
+		_build_goal(gx, white)
+	# Stadium stands
+	for side in [-1.0, 1.0]:
+		var stand := _box(self, "Grandstand", Vector3(FIELD_LENGTH + 9, 5.5, 4.5), Vector3(0, 2.3, side * 16.2), dark)
+		for row in range(4):
+			_box(self, "StandTier", Vector3(FIELD_LENGTH + 9, 0.18, 4.5), Vector3(0, 0.4 + row * 1.25, side * 16.2), _mat(Color(0.07 + row*0.012, 0.12 + row*0.012, 0.18 + row*0.015)))
+	# Floodlight towers
+	for x in [-23.0, 23.0]:
+		for z in [-15.0, 15.0]:
+			var pole := _box(self, "FloodlightPole", Vector3(0.25, 13, 0.25), Vector3(x, 6.5, z), _mat(Color(0.24,0.27,0.3)))
+			var lamp := OmniLight3D.new()
+			lamp.position = Vector3(x, 13.0, z)
+			lamp.light_color = Color(0.78, 0.88, 1.0)
+			lamp.light_energy = 1.2
+			lamp.omni_range = 22
+			add_child(lamp)
+
+func _build_goal(x: float, material: Material) -> void:
+	for z in [-3.2, 3.2]:
+		_box(self, "GoalPost", Vector3(0.18, 2.5, 0.18), Vector3(x, 1.15, z), material)
+	_box(self, "GoalCrossbar", Vector3(0.18, 0.18, 6.4), Vector3(x, 2.4, 0), material)
+
+func _build_player() -> void:
+	player = CharacterBody3D.new()
+	player.name = "Player"
+	player.position = Vector3(-7, 0.15, 0)
+	add_child(player)
+	var shape := CollisionShape3D.new()
+	var capsule := CapsuleShape3D.new()
+	capsule.radius = 0.42
+	capsule.height = 1.75
+	shape.shape = capsule
+	shape.position.y = 0.88
+	player.add_child(shape)
+	var shirt := _mat(Color(0.94, 0.95, 0.91))
+	var shorts := _mat(Color(0.06, 0.10, 0.18))
+	var skin := _mat(Color(0.72, 0.48, 0.32))
+	var body := MeshInstance3D.new()
+	var body_mesh := CapsuleMesh.new()
+	body_mesh.radius = 0.40
+	body_mesh.height = 1.18
+	body.mesh = body_mesh
+	body.position.y = 1.05
+	body.material_override = shirt
+	player.add_child(body)
+	var head := MeshInstance3D.new()
+	var head_mesh := SphereMesh.new()
+	head_mesh.radius = 0.23
+	head_mesh.height = 0.46
+	head.mesh = head_mesh
+	head.position.y = 1.82
+	head.material_override = skin
+	player.add_child(head)
+	var leg_mesh := CapsuleMesh.new()
+	leg_mesh.radius = 0.13
+	leg_mesh.height = 0.72
+	for side in [-1.0, 1.0]:
+		var leg := MeshInstance3D.new()
+		leg.mesh = leg_mesh
+		leg.position = Vector3(side * 0.18, 0.38, 0)
+		leg.material_override = shorts
+		player.add_child(leg)
+		var arm := MeshInstance3D.new()
+		arm.mesh = leg_mesh
+		arm.position = Vector3(side * 0.43, 1.03, 0)
+		arm.rotation.z = side * -0.18
+		arm.material_override = skin
+		player.add_child(arm)
+
+func _build_ball() -> void:
+	ball = RigidBody3D.new()
+	ball.name = "Football"
+	ball.position = Vector3(-3.5, 0.55, 0)
+	ball.mass = 0.45
+	ball.linear_damp = 0.55
+	ball.angular_damp = 0.4
+	add_child(ball)
+	var collision := CollisionShape3D.new()
+	var sphere := SphereShape3D.new()
+	sphere.radius = 0.32
+	collision.shape = sphere
+	ball.add_child(collision)
+	var visual := MeshInstance3D.new()
+	var sphere_mesh := SphereMesh.new()
+	sphere_mesh.radius = 0.32
+	sphere_mesh.height = 0.64
+	visual.mesh = sphere_mesh
+	visual.material_override = _mat(Color(0.96, 0.96, 0.9))
+	ball.add_child(visual)
+
+func _build_camera() -> void:
+	camera_pivot = Node3D.new()
+	camera_pivot.position = Vector3(-7, 1.5, 0)
+	add_child(camera_pivot)
+	var spring := SpringArm3D.new()
+	spring.spring_length = 8.5
+	spring.rotation_degrees = Vector3(-13, 0, 0)
+	camera_pivot.add_child(spring)
+	var cam := Camera3D.new()
+	cam.current = true
+	cam.fov = 72
+	spring.add_child(cam)
+
+func _build_hud() -> void:
+	var layer := CanvasLayer.new()
+	layer.name = "HUD"
+	add_child(layer)
+	var top := HBoxContainer.new()
+	top.name = "Top"
+	top.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	top.offset_left = 22
+	top.offset_top = 18
+	top.offset_right = -22
+	top.offset_bottom = 68
+	top.add_theme_constant_override("separation", 18)
+	layer.add_child(top)
+	var title := Label.new()
+	title.text = "MY FOOTBALL CAREER  •  ACADEMY"
+	title.add_theme_font_size_override("font_size", 22)
+	title.add_theme_color_override("font_color", Color.WHITE)
+	top.add_child(title)
+	var spacer := Control.new()
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top.add_child(spacer)
+	var clock := Label.new()
+	clock.name = "Clock"
+	clock.text = "01:30"
+	clock.add_theme_font_size_override("font_size", 24)
+	clock.add_theme_color_override("font_color", Color.WHITE)
+	top.add_child(clock)
+	var score_label := Label.new()
+	score_label.text = "   0  -  0   "
+	score_label.add_theme_font_size_override("font_size", 24)
+	score_label.add_theme_color_override("font_color", Color.WHITE)
+	top.add_child(score_label)
+
+	var pad := GridContainer.new()
+	pad.columns = 3
+	pad.position = Vector2(30, -190)
+	pad.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	pad.add_theme_constant_override("h_separation", 8)
+	pad.add_theme_constant_override("v_separation", 8)
+	layer.add_child(pad)
+	_add_pad_button(pad, "", "")
+	_add_pad_button(pad, "▲", "up")
+	_add_pad_button(pad, "", "")
+	_add_pad_button(pad, "◀", "left")
+	_add_pad_button(pad, "▼", "down")
+	_add_pad_button(pad, "▶", "right")
+	var actions := VBoxContainer.new()
+	actions.position = Vector2(-35, -175)
+	actions.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	actions.add_theme_constant_override("separation", 12)
+	layer.add_child(actions)
+	var shoot := Button.new()
+	shoot.text = "تسديد"
+	shoot.custom_minimum_size = Vector2(112, 58)
+	shoot.pressed.connect(_shoot)
+	actions.add_child(shoot)
+	var pass_button := Button.new()
+	pass_button.text = "تمرير"
+	pass_button.custom_minimum_size = Vector2(112, 58)
+	pass_button.pressed.connect(_pass_ball)
+	actions.add_child(pass_button)
+
+func _add_pad_button(parent: GridContainer, caption: String, action: String) -> void:
+	var b := Button.new()
+	b.text = caption
+	b.custom_minimum_size = Vector2(58, 54)
+	if action != "":
+		b.button_down.connect(func(): held[action] = true)
+		b.button_up.connect(func(): held[action] = false)
+	parent.add_child(b)
+
+func _shoot() -> void:
+	if not ball or not player:
+		return
+	var to_ball := ball.global_position - player.global_position
+	if to_ball.length() < 3.2:
+		var forward := -player.global_transform.basis.z
+		ball.apply_central_impulse((forward + Vector3(0, 0.22, 0)).normalized() * KICK_POWER)
+
+func _pass_ball() -> void:
+	if not ball or not player:
+		return
+	if player.global_position.distance_to(ball.global_position) < 3.2:
+		var forward := -player.global_transform.basis.z
+		ball.apply_central_impulse((forward + Vector3(0, 0.08, 0)).normalized() * 5.5)
