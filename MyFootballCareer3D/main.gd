@@ -29,6 +29,8 @@ var arm_pivots: Array[Node3D] = []
 var opponents: Array[CharacterBody3D] = []
 var opponent_tackle_timers: Array[float] = []
 var goalkeeper: CharacterBody3D
+var player_model: Node3D
+var player_anim: AnimationPlayer
 
 func _ready() -> void:
 	_build_world()
@@ -94,12 +96,15 @@ func _physics_process(delta: float) -> void:
 		run_cycle += delta * 10.5
 	else:
 		run_cycle = lerpf(run_cycle, 0.0, delta * 5.0)
-	for i in range(leg_pivots.size()):
-		var run_angle := sin(run_cycle + (PI if i == 1 else 0.0)) * (0.72 if moving else 0.035)
-		var kick_angle := sin((1.0 - kick_animation) * PI) * 1.05 * kick_animation if i == 1 else 0.0
-		leg_pivots[i].rotation.x = run_angle + kick_angle
-	for i in range(arm_pivots.size()):
-		arm_pivots[i].rotation.x = sin(run_cycle + (0.0 if i == 1 else PI)) * (0.48 if moving else 0.025)
+	if player_model == null:
+		for i in range(leg_pivots.size()):
+			var run_angle := sin(run_cycle + (PI if i == 1 else 0.0)) * (0.72 if moving else 0.035)
+			var kick_angle := sin((1.0 - kick_animation) * PI) * 1.05 * kick_animation if i == 1 else 0.0
+			leg_pivots[i].rotation.x = run_angle + kick_angle
+		for i in range(arm_pivots.size()):
+			arm_pivots[i].rotation.x = sin(run_cycle + (0.0 if i == 1 else PI)) * (0.48 if moving else 0.025)
+	else:
+		_update_real_player_animation(moving, sprinting)
 	if camera_pivot:
 		camera_pivot.global_position = camera_pivot.global_position.lerp(player.global_position + Vector3(0, 1.35, 0), 8.5 * delta)
 		camera_pivot.rotation.y = lerp_angle(camera_pivot.rotation.y, player.rotation.y + PI + camera_yaw_offset, 5.0 * delta)
@@ -298,6 +303,61 @@ func _build_player() -> void:
 		arm.material_override = skin
 		arm_pivot.add_child(arm)
 	_box(player, "ShirtNumberBacking", Vector3(0.27, 0.34, 0.025), Vector3(0, 1.12, -0.405), _mat(Color(0.10, 0.16, 0.24)))
+
+	# Optional production character: place the licensed rigged GLB at this path.
+	# The fallback mannequin remains visible until the asset file is supplied.
+	_try_load_real_player()
+
+func _try_load_real_player() -> void:
+	var model_path := "res://assets/footballer.glb"
+	if not ResourceLoader.exists(model_path):
+		push_warning("Real player asset missing: add assets/footballer.glb. Using temporary mannequin.")
+		return
+	var packed := load(model_path) as PackedScene
+	if packed == null:
+		push_error("footballer.glb exists but could not be imported as a PackedScene.")
+		return
+	player_model = packed.instantiate() as Node3D
+	if player_model == null:
+		push_error("footballer.glb root is not Node3D.")
+		return
+	player_model.name = "RiggedFootballer"
+	player_model.position = Vector3.ZERO
+	player_model.scale = Vector3.ONE
+	player.add_child(player_model)
+	# Keep the collision capsule, remove only the temporary visual mannequin.
+	for child in player.get_children():
+		if child != player_model and not (child is CollisionShape3D):
+			child.queue_free()
+	player_anim = player_model.find_child("AnimationPlayer", true, false) as AnimationPlayer
+	if player_anim:
+		_play_player_clip("Idle")
+	else:
+		push_warning("Rigged model loaded, but no AnimationPlayer was found. Check the GLB export.")
+		
+func _play_player_clip(clip_name: String) -> void:
+	if player_anim == null:
+		return
+	if player_anim.has_animation(clip_name):
+		if player_anim.current_animation != clip_name or not player_anim.is_playing():
+			player_anim.play(clip_name)
+		return
+	# Imported glTF clips sometimes receive a library prefix.
+	for animation_name in player_anim.get_animation_list():
+		if animation_name.get_file().to_lower() == clip_name.to_lower() or animation_name.to_lower().ends_with("/" + clip_name.to_lower()):
+			if player_anim.current_animation != animation_name or not player_anim.is_playing():
+				player_anim.play(animation_name)
+			return
+
+func _update_real_player_animation(moving: bool, sprinting: bool) -> void:
+	if not player_anim:
+		return
+	if not moving:
+		_play_player_clip("Idle")
+	elif sprinting:
+		_play_player_clip("Run")
+	else:
+		_play_player_clip("Walk")
 
 func _build_ball() -> void:
 	ball = RigidBody3D.new()
