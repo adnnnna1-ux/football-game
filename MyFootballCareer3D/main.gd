@@ -31,6 +31,9 @@ var opponent_tackle_timers: Array[float] = []
 var goalkeeper: CharacterBody3D
 var player_model: Node3D
 var player_anim: AnimationPlayer
+var crowd_arm_pivots: Array[Node3D] = []
+var crowd_torso_nodes: Array[Node3D] = []
+var crowd_clock := 0.0
 
 func _ready() -> void:
 	_build_world()
@@ -41,6 +44,7 @@ func _ready() -> void:
 	_build_hud()
 
 func _process(delta: float) -> void:
+	_animate_crowd(delta)
 	match_time = maxf(0.0, match_time - delta)
 	goal_message_time = maxf(0.0, goal_message_time - delta)
 	if shot_charging:
@@ -231,6 +235,7 @@ func _build_crowd() -> void:
 				torso.position = Vector3(seat_x, seat_y, seat_z)
 				torso.material_override = shirt_material
 				add_child(torso)
+				crowd_torso_nodes.append(torso)
 				var spectator := MeshInstance3D.new()
 				spectator.mesh = head_mesh
 				spectator.position = Vector3(seat_x, seat_y + 0.43, seat_z)
@@ -239,15 +244,32 @@ func _build_crowd() -> void:
 				# Raised arms give the stands a readable cheering silhouette.
 				if (col + row * 3) % 7 == 0:
 					for arm_side in [-1.0, 1.0]:
+						var arm_pivot := Node3D.new()
+						arm_pivot.position = Vector3(seat_x + arm_side * 0.23, seat_y + 0.66, seat_z)
+						arm_pivot.rotation.z = arm_side * -0.48
+						add_child(arm_pivot)
 						var arm := MeshInstance3D.new()
 						var arm_mesh := CapsuleMesh.new()
 						arm_mesh.radius = 0.055
 						arm_mesh.height = 0.52
 						arm.mesh = arm_mesh
-						arm.position = Vector3(seat_x + arm_side * 0.23, seat_y + 0.52, seat_z)
-						arm.rotation.z = arm_side * -0.48
+						arm.position.y = -0.24
 						arm.material_override = shirt_material
-						add_child(arm)
+						arm_pivot.add_child(arm)
+						crowd_arm_pivots.append(arm_pivot)
+
+
+func _animate_crowd(delta: float) -> void:
+	crowd_clock += delta
+	for i in range(crowd_arm_pivots.size()):
+		var pivot := crowd_arm_pivots[i]
+		var wave := sin(crowd_clock * 4.0 + float(i) * 0.37)
+		pivot.rotation.x = wave * 0.28
+		pivot.rotation.z += sin(crowd_clock * 2.2 + float(i) * 0.19) * delta * 0.12
+	for i in range(crowd_torso_nodes.size()):
+		var torso := crowd_torso_nodes[i]
+		var phase := crowd_clock * 2.4 + float(i) * 0.23
+		torso.position.y += sin(phase) * delta * 0.035
 
 func _build_stadium_details() -> void:
 	# Stadium architecture: roof canopy, steel trusses, LED advertising and a central scoreboard.
@@ -402,16 +424,22 @@ func _try_load_real_player() -> void:
 func _play_player_clip(clip_name: String) -> void:
 	if player_anim == null:
 		return
-	if player_anim.has_animation(clip_name):
-		if player_anim.current_animation != clip_name or not player_anim.is_playing():
-			player_anim.play(clip_name)
-		return
-	# Imported glTF clips sometimes receive a library prefix.
+	var wanted := clip_name.to_lower()
+	var aliases := {
+		"idle": ["idle", "stand", "breath"],
+		"walk": ["walk", "walking"],
+		"run": ["run", "running", "jog"],
+		"kick": ["kick", "shoot", "shot"],
+		"celebrate": ["celebrat", "victory", "goal", "cheer"]
+	}
+	var candidates: Array = aliases.get(wanted, [wanted])
 	for animation_name in player_anim.get_animation_list():
-		if animation_name.get_file().to_lower() == clip_name.to_lower() or animation_name.to_lower().ends_with("/" + clip_name.to_lower()):
-			if player_anim.current_animation != animation_name or not player_anim.is_playing():
-				player_anim.play(animation_name)
-			return
+		var normalized := String(animation_name).to_lower().get_file()
+		for alias_name in candidates:
+			if normalized.contains(String(alias_name)):
+				if player_anim.current_animation != animation_name or not player_anim.is_playing():
+					player_anim.play(animation_name, 0.18)
+				return
 
 func _update_real_player_animation(moving: bool, sprinting: bool) -> void:
 	if not player_anim:
@@ -758,6 +786,7 @@ func _release_shot() -> void:
 	if player.global_position.distance_to(ball.global_position) < 3.2:
 		var forward := -player.global_transform.basis.z
 		kick_animation = 1.0
+		_play_player_clip("Kick")
 		var power := lerpf(7.0, KICK_POWER * 1.85, shot_charge)
 		var lift := lerpf(0.08, 0.42, shot_charge)
 		ball.apply_central_impulse((forward + Vector3(0, lift, 0)).normalized() * power)
@@ -806,6 +835,7 @@ func _check_goal() -> void:
 
 func _register_goal(message_text: String) -> void:
 	goal_message_time = 1.8
+	_play_player_clip("Celebrate")
 	var message := get_node_or_null("HUD/GoalMessage")
 	if message:
 		message.text = message_text
