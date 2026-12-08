@@ -414,6 +414,7 @@ func _try_load_real_player() -> void:
 	# Prefer the rigged footballer (Idle/Walk/Run clips). Keep the realistic static
 	# Mint model as a visual fallback only; it has no skeleton or animation data.
 	var model_paths := [
+		"res://assets/characters/footballer.glb",
 		"res://assets/footballer_rigged.glb",
 		"res://assets/mint_footballer.glb"
 	]
