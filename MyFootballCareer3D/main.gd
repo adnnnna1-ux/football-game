@@ -22,6 +22,7 @@ var shot_charging := false
 var shot_charge := 0.0
 var skill_cooldown := 0.0
 var skill_active_time := 0.0
+var kick_animation := 0.0
 var run_cycle := 0.0
 var leg_pivots: Array[Node3D] = []
 var arm_pivots: Array[Node3D] = []
@@ -46,6 +47,7 @@ func _process(delta: float) -> void:
 		shot_label.text = "قوة التسديد %d%%" % int(shot_charge * 100.0)
 	skill_cooldown = maxf(0.0, skill_cooldown - delta)
 	skill_active_time = maxf(0.0, skill_active_time - delta)
+	kick_animation = maxf(0.0, kick_animation - delta * 2.8)
 	var clock := get_node_or_null("HUD/Top/Clock")
 	if clock:
 		clock.text = "%02d:%02d" % [int(match_time) / 60, int(match_time) % 60]
@@ -88,7 +90,9 @@ func _physics_process(delta: float) -> void:
 	else:
 		run_cycle = lerpf(run_cycle, 0.0, delta * 5.0)
 	for i in range(leg_pivots.size()):
-		leg_pivots[i].rotation.x = sin(run_cycle + (PI if i == 1 else 0.0)) * (0.72 if moving else 0.035)
+		var run_angle := sin(run_cycle + (PI if i == 1 else 0.0)) * (0.72 if moving else 0.035)
+		var kick_angle := sin((1.0 - kick_animation) * PI) * 1.05 * kick_animation if i == 1 else 0.0
+		leg_pivots[i].rotation.x = run_angle + kick_angle
 	for i in range(arm_pivots.size()):
 		arm_pivots[i].rotation.x = sin(run_cycle + (0.0 if i == 1 else PI)) * (0.48 if moving else 0.025)
 	if camera_pivot:
@@ -467,6 +471,7 @@ func _release_shot() -> void:
 		return
 	if player.global_position.distance_to(ball.global_position) < 3.2:
 		var forward := -player.global_transform.basis.z
+		kick_animation = 1.0
 		var power := lerpf(7.0, KICK_POWER * 1.85, shot_charge)
 		var lift := lerpf(0.08, 0.42, shot_charge)
 		ball.apply_central_impulse((forward + Vector3(0, lift, 0)).normalized() * power)
