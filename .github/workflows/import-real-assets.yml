@@ -1,0 +1,60 @@
+name: Import real 3D assets
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - career-3d-rebuild
+    paths:
+      - .github/workflows/import-real-assets.yml
+
+permissions:
+  contents: write
+
+jobs:
+  download-assets:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout project branch
+        uses: actions/checkout@v4
+        with:
+          ref: career-3d-rebuild
+          fetch-depth: 0
+
+      - name: Download CC0 stadium and footballer GLB files
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p MyFootballCareer3D/assets/environment MyFootballCareer3D/assets/characters
+          curl --fail --location --retry 3 --retry-delay 2 \
+            "https://www.innerscene.com/api/library/football-stadium-f7b93967/download" \
+            --output MyFootballCareer3D/assets/environment/football-stadium.glb
+          curl --fail --location --retry 3 --retry-delay 2 \
+            "https://cdn.mint.gg/owned-artifacts/03e637fa090f6c80fa18efc99b3f944c1988972647590c5ffade036bb9664bd5" \
+            --output MyFootballCareer3D/assets/characters/footballer-character.glb
+          python3 - <<'PY'
+          from pathlib import Path
+          files = [
+              Path("MyFootballCareer3D/assets/environment/football-stadium.glb"),
+              Path("MyFootballCareer3D/assets/characters/footballer-character.glb"),
+          ]
+          for path in files:
+              data = path.read_bytes()
+              if len(data) < 20 or data[:4] != b"glTF":
+                  raise SystemExit(f"Invalid GLB download: {path} ({len(data)} bytes)")
+              print(f"Validated {path}: {len(data):,} bytes")
+          PY
+
+      - name: Commit downloaded assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add MyFootballCareer3D/assets/
+          if git diff --cached --quiet; then
+            echo "Assets already present; no commit needed."
+            exit 0
+          fi
+          git commit -m "Add real CC0 football stadium and player GLB assets"
+          git push origin HEAD:career-3d-rebuild
