@@ -411,35 +411,53 @@ func _build_player() -> void:
 	_try_load_real_player()
 
 func _try_load_real_player() -> void:
-	var model_path := "res://assets/mint_footballer.glb"
-	if not ResourceLoader.exists(model_path):
-		push_warning("Real player asset missing: add assets/mint_footballer.glb. Using temporary mannequin.")
+	# Prefer the rigged footballer (Idle/Walk/Run clips). Keep the realistic static
+	# Mint model as a visual fallback only; it has no skeleton or animation data.
+	var model_paths := [
+		"res://assets/footballer_rigged.glb",
+		"res://assets/mint_footballer.glb"
+	]
+	var model_path := ""
+	for candidate in model_paths:
+		if ResourceLoader.exists(candidate):
+			model_path = candidate
+			break
+	if model_path == "":
+		push_warning("No external footballer GLB found. Using the temporary placeholder.")
 		return
+
 	var packed := load(model_path) as PackedScene
 	if packed == null:
-		push_error("footballer.glb exists but could not be imported as a PackedScene.")
+		push_error("Player GLB could not be imported as a PackedScene: " + model_path)
 		return
 	player_model = packed.instantiate() as Node3D
 	if player_model == null:
-		push_error("footballer.glb root is not Node3D.")
+		push_error("Player GLB root is not Node3D: " + model_path)
 		return
-	player_model.name = "RiggedFootballer"
+
+	player_model.name = "RealFootballer"
 	player_model.position = Vector3.ZERO
-	player_model.scale = Vector3(0.95, 0.95, 0.95)
+	# Source rig is authored facing +Z; the game's forward direction is -Z.
+	player_model.rotation.y = PI
+	player_model.scale = Vector3.ONE
 	player.add_child(player_model)
-	# Keep the collision capsule, remove only the temporary visual mannequin.
+
+	# Keep the physics capsule, remove only the procedural visual placeholder.
 	for child in player.get_children():
 		if child != player_model and not (child is CollisionShape3D):
 			child.queue_free()
+
 	player_anim = player_model.find_child("AnimationPlayer", true, false) as AnimationPlayer
 	if player_anim:
-		_play_player_clip("Idle")
+		print("Footballer animations: ", player_anim.get_animation_list())
+		if not _play_player_clip("Idle"):
+			_play_player_clip("Walk")
 	else:
-		push_warning("Rigged model loaded, but no AnimationPlayer was found. Check the GLB export.")
-		
-func _play_player_clip(clip_name: String) -> void:
+		push_warning("Player model loaded without AnimationPlayer. It will remain in its authored pose.")
+
+func _play_player_clip(clip_name: String) -> bool:
 	if player_anim == null:
-		return
+		return false
 	var wanted := clip_name.to_lower()
 	var aliases := {
 		"idle": ["idle", "stand", "breath"],
@@ -454,11 +472,19 @@ func _play_player_clip(clip_name: String) -> void:
 		for alias_name in candidates:
 			if normalized.contains(String(alias_name)):
 				if player_anim.current_animation != animation_name or not player_anim.is_playing():
-					player_anim.play(animation_name, 0.18)
-				return
+					player_anim.play(animation_name, 0.16)
+				return true
+
+	# The rigged footballer source currently provides Idle, Walk and Run only.
+	# Use a real available clip rather than pretending Kick/Celebrate exists.
+	if wanted == "kick":
+		return _play_player_clip("Run")
+	if wanted == "celebrate":
+		return _play_player_clip("Idle")
+	return false
 
 func _update_real_player_animation(moving: bool, sprinting: bool) -> void:
-	if not player_anim:
+	if player_anim == null:
 		return
 	if player_action_timer > 0.0 and player_action_animation != "":
 		_play_player_clip(player_action_animation)
