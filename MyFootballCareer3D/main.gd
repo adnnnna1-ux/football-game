@@ -18,6 +18,10 @@ var goal_message_time := 0.0
 var stamina := 100.0
 var sprint_held := false
 var camera_yaw_offset := 0.0
+var shot_charging := false
+var shot_charge := 0.0
+var skill_cooldown := 0.0
+var skill_active_time := 0.0
 var run_cycle := 0.0
 var leg_pivots: Array[Node3D] = []
 var arm_pivots: Array[Node3D] = []
@@ -32,6 +36,16 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	match_time = maxf(0.0, match_time - delta)
 	goal_message_time = maxf(0.0, goal_message_time - delta)
+	if shot_charging:
+		shot_charge = minf(1.0, shot_charge + delta * 0.72)
+	var shot_bar := get_node_or_null("HUD/Bottom/ShotPower")
+	if shot_bar:
+		shot_bar.value = shot_charge * 100.0
+	var shot_label := get_node_or_null("HUD/Bottom/ShotLabel")
+	if shot_label:
+		shot_label.text = "قوة التسديد %d%%" % int(shot_charge * 100.0)
+	skill_cooldown = maxf(0.0, skill_cooldown - delta)
+	skill_active_time = maxf(0.0, skill_active_time - delta)
 	var clock := get_node_or_null("HUD/Top/Clock")
 	if clock:
 		clock.text = "%02d:%02d" % [int(match_time) / 60, int(match_time) % 60]
@@ -49,6 +63,8 @@ func _physics_process(delta: float) -> void:
 	).normalized()
 	var sprinting := sprint_held and direction.length() > 0.1 and stamina > 1.0
 	var current_speed := SPRINT_SPEED if sprinting else MOVE_SPEED
+	if skill_active_time > 0.0:
+		current_speed = SPRINT_SPEED * 1.35
 	if sprinting:
 		stamina = maxf(0.0, stamina - 24.0 * delta)
 	else:
@@ -361,15 +377,21 @@ func _build_hud() -> void:
 	actions.add_theme_constant_override("separation", 12)
 	layer.add_child(actions)
 	var shoot := Button.new()
-	shoot.text = "تسديد"
-	shoot.custom_minimum_size = Vector2(112, 58)
-	shoot.pressed.connect(_shoot)
+	shoot.text = "اضغط للشحن ثم اترك للتسديد"
+	shoot.custom_minimum_size = Vector2(150, 58)
+	shoot.button_down.connect(_start_shot_charge)
+	shoot.button_up.connect(_release_shot)
 	actions.add_child(shoot)
 	var pass_button := Button.new()
 	pass_button.text = "تمرير"
 	pass_button.custom_minimum_size = Vector2(112, 58)
 	pass_button.pressed.connect(_pass_ball)
 	actions.add_child(pass_button)
+	var skill := Button.new()
+	skill.text = "مراوغة مهارية"
+	skill.custom_minimum_size = Vector2(150, 54)
+	skill.pressed.connect(_skill_move)
+	actions.add_child(skill)
 	var sprint := Button.new()
 	sprint.text = "انطلاق سريع"
 	sprint.custom_minimum_size = Vector2(112, 58)
@@ -391,6 +413,18 @@ func _build_hud() -> void:
 	stamina_label.add_theme_font_size_override("font_size", 18)
 	stamina_label.add_theme_color_override("font_color", Color.WHITE)
 	bottom.add_child(stamina_label)
+	var shot_label := Label.new()
+	shot_label.name = "ShotLabel"
+	shot_label.text = "قوة التسديد 0%"
+	shot_label.add_theme_font_size_override("font_size", 16)
+	shot_label.add_theme_color_override("font_color", Color.WHITE)
+	bottom.add_child(shot_label)
+	var shot_bar := ProgressBar.new()
+	shot_bar.name = "ShotPower"
+	shot_bar.custom_minimum_size = Vector2(150, 16)
+	shot_bar.max_value = 100.0
+	shot_bar.show_percentage = false
+	bottom.add_child(shot_bar)
 
 func _add_pad_button(parent: GridContainer, caption: String, action: String) -> void:
 	var b := Button.new()
@@ -419,13 +453,45 @@ func _update_dribble_assist(delta: float, direction: Vector3) -> void:
 	ball.linear_velocity.x = lerpf(ball.linear_velocity.x, desired_velocity.x, blend)
 	ball.linear_velocity.z = lerpf(ball.linear_velocity.z, desired_velocity.z, blend)
 
-func _shoot() -> void:
-	if not ball or not player:
+
+func _start_shot_charge() -> void:
+	shot_charging = true
+	shot_charge = 0.12
+
+func _release_shot() -> void:
+	if not shot_charging:
 		return
-	var to_ball := ball.global_position - player.global_position
-	if to_ball.length() < 3.2:
+	shot_charging = false
+	if not ball or not player:
+		shot_charge = 0.0
+		return
+	if player.global_position.distance_to(ball.global_position) < 3.2:
 		var forward := -player.global_transform.basis.z
-		ball.apply_central_impulse((forward + Vector3(0, 0.22, 0)).normalized() * KICK_POWER)
+		var power := lerpf(7.0, KICK_POWER * 1.85, shot_charge)
+		var lift := lerpf(0.08, 0.42, shot_charge)
+		ball.apply_central_impulse((forward + Vector3(0, lift, 0)).normalized() * power)
+	shot_charge = 0.0
+
+func _skill_move() -> void:
+	if skill_cooldown > 0.0 or not player:
+		return
+	var forward := -player.global_transform.basis.z
+	var lateral := Vector3.ZERO
+	if held["left"]:
+		lateral = -player.global_transform.basis.x
+	elif held["right"]:
+		lateral = player.global_transform.basis.x
+	else:
+		lateral = player.global_transform.basis.x * (1.0 if int(Time.get_ticks_msec() / 500) % 2 == 0 else -1.0)
+	player.velocity += (forward * 3.0 + lateral * 2.4)
+	skill_active_time = 0.42
+	skill_cooldown = 2.2
+	if ball and player.global_position.distance_to(ball.global_position) < 2.4:
+		ball.apply_central_impulse((forward + lateral * 0.55 + Vector3.UP * 0.08).normalized() * 4.2)
+	var message := get_node_or_null("HUD/GoalMessage")
+	if message:
+		message.text = "مراوغة مهارية!"
+		goal_message_time = 0.55
 
 func _pass_ball() -> void:
 	if not ball or not player:
