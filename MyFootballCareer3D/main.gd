@@ -375,7 +375,7 @@ func _build_player() -> void:
 func _try_load_real_player() -> void:
 	var model_path := "res://assets/mint_footballer.glb"
 	if not ResourceLoader.exists(model_path):
-		push_warning("Real player asset missing: add assets/footballer.glb. Using temporary mannequin.")
+		push_warning("Real player asset missing: add assets/mint_footballer.glb. Using temporary mannequin.")
 		return
 	var packed := load(model_path) as PackedScene
 	if packed == null:
