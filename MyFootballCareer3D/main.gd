@@ -228,6 +228,28 @@ func _build_world() -> void:
 			lamp.omni_range = 22
 			add_child(lamp)
 
+	# Load the supplied stadium GLB as the architectural stadium shell.
+	_try_load_stadium()
+
+func _try_load_stadium() -> void:
+	var stadium_path := "res://assets/environment/football-stadium.glb"
+	if not ResourceLoader.exists(stadium_path):
+		push_warning("Stadium GLB not found: " + stadium_path)
+		return
+	var packed := load(stadium_path) as PackedScene
+	if packed == null:
+		push_error("Stadium GLB could not be imported as a PackedScene: " + stadium_path)
+		return
+	var stadium := packed.instantiate() as Node3D
+	if stadium == null:
+		push_error("Stadium GLB root is not Node3D.")
+		return
+	stadium.name = "ImportedFootballStadium"
+	stadium.scale = Vector3(0.35, 0.35, 0.35)
+	stadium.position = Vector3(0.0, -0.18, 0.0)
+	add_child(stadium)
+	print("Imported stadium model loaded: ", stadium_path)
+
 func _build_crowd() -> void:
 	# Spectator silhouettes distributed across both long stands.
 	var palette := [_mat(Color(0.78, 0.18, 0.12)), _mat(Color(0.92, 0.92, 0.86)), _mat(Color(0.12, 0.35, 0.72)), _mat(Color(0.95, 0.66, 0.12)), _mat(Color(0.12, 0.58, 0.38)), _mat(Color(0.16, 0.18, 0.24))]
