@@ -12,6 +12,9 @@ var camera_pivot: Node3D
 var held := {"up": false, "down": false, "left": false, "right": false}
 var match_time := 90.0
 var score := 0
+var run_cycle := 0.0
+var leg_pivots: Array[Node3D] = []
+var arm_pivots: Array[Node3D] = []
 
 func _ready() -> void:
 	_build_world()
@@ -43,8 +46,17 @@ func _physics_process(delta: float) -> void:
 	player.move_and_slide()
 	if direction.length() > 0.1:
 		player.rotation.y = atan2(direction.x, direction.z)
+	var moving := direction.length() > 0.1
+	if moving:
+		run_cycle += delta * 10.5
+	else:
+		run_cycle = lerpf(run_cycle, 0.0, delta * 5.0)
+	for i in range(leg_pivots.size()):
+		leg_pivots[i].rotation.x = sin(run_cycle + (PI if i == 1 else 0.0)) * (0.72 if moving else 0.035)
+	for i in range(arm_pivots.size()):
+		arm_pivots[i].rotation.x = sin(run_cycle + (0.0 if i == 1 else PI)) * (0.48 if moving else 0.025)
 	if camera_pivot:
-		camera_pivot.global_position = camera_pivot.global_position.lerp(player.global_position + Vector3(0, 1.3, 0), 7.0 * delta)
+		camera_pivot.global_position = camera_pivot.global_position.lerp(player.global_position + Vector3(0, 1.35, 0), 8.5 * delta)
 
 func _mat(color: Color, roughness := 0.85) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
@@ -116,6 +128,7 @@ func _build_world() -> void:
 		var stand := _box(self, "Grandstand", Vector3(FIELD_LENGTH + 9, 5.5, 4.5), Vector3(0, 2.3, side * 16.2), dark)
 		for row in range(4):
 			_box(self, "StandTier", Vector3(FIELD_LENGTH + 9, 0.18, 4.5), Vector3(0, 0.4 + row * 1.25, side * 16.2), _mat(Color(0.07 + row*0.012, 0.12 + row*0.012, 0.18 + row*0.015)))
+	_build_crowd()
 	# Floodlight towers
 	for x in [-23.0, 23.0]:
 		for z in [-15.0, 15.0]:
@@ -126,6 +139,21 @@ func _build_world() -> void:
 			lamp.light_energy = 1.2
 			lamp.omni_range = 22
 			add_child(lamp)
+
+func _build_crowd() -> void:
+	# Spectator silhouettes distributed across both long stands.
+	var palette := [_mat(Color(0.78, 0.18, 0.12)), _mat(Color(0.92, 0.92, 0.86)), _mat(Color(0.12, 0.35, 0.72)), _mat(Color(0.95, 0.66, 0.12)), _mat(Color(0.12, 0.58, 0.38)), _mat(Color(0.16, 0.18, 0.24))]
+	var head_mesh := SphereMesh.new()
+	head_mesh.radius = 0.12
+	head_mesh.height = 0.24
+	for side in [-1.0, 1.0]:
+		for row in range(4):
+			for col in range(45):
+				var spectator := MeshInstance3D.new()
+				spectator.mesh = head_mesh
+				spectator.position = Vector3(-21.0 + col * 0.96, 1.0 + row * 1.18, side * (14.8 + row * 0.12))
+				spectator.material_override = palette[(col * 7 + row * 3 + int(side + 1.0)) % palette.size()]
+				add_child(spectator)
 
 func _build_goal(x: float, material: Material) -> void:
 	for z in [-3.2, 3.2]:
@@ -163,21 +191,49 @@ func _build_player() -> void:
 	head.position.y = 1.82
 	head.material_override = skin
 	player.add_child(head)
+	# Articulated limbs with a procedural running cycle.
 	var leg_mesh := CapsuleMesh.new()
 	leg_mesh.radius = 0.13
-	leg_mesh.height = 0.72
+	leg_mesh.height = 0.76
+	var sock_mat := _mat(Color(0.94, 0.95, 0.91))
+	var boot_mat := _mat(Color(0.035, 0.045, 0.06), 0.38)
 	for side in [-1.0, 1.0]:
+		var leg_pivot := Node3D.new()
+		leg_pivot.position = Vector3(side * 0.18, 0.73, 0)
+		player.add_child(leg_pivot)
+		leg_pivots.append(leg_pivot)
 		var leg := MeshInstance3D.new()
 		leg.mesh = leg_mesh
-		leg.position = Vector3(side * 0.18, 0.38, 0)
+		leg.position.y = -0.28
 		leg.material_override = shorts
-		player.add_child(leg)
+		leg_pivot.add_child(leg)
+		var sock := MeshInstance3D.new()
+		var sock_mesh := CylinderMesh.new()
+		sock_mesh.top_radius = 0.115
+		sock_mesh.bottom_radius = 0.105
+		sock_mesh.height = 0.36
+		sock.mesh = sock_mesh
+		sock.position.y = -0.61
+		sock.material_override = sock_mat
+		leg_pivot.add_child(sock)
+		var boot := MeshInstance3D.new()
+		var boot_mesh := BoxMesh.new()
+		boot_mesh.size = Vector3(0.22, 0.13, 0.34)
+		boot.mesh = boot_mesh
+		boot.position = Vector3(0, -0.82, -0.06)
+		boot.material_override = boot_mat
+		leg_pivot.add_child(boot)
+		var arm_pivot := Node3D.new()
+		arm_pivot.position = Vector3(side * 0.43, 1.42, 0)
+		arm_pivot.rotation.z = side * -0.18
+		player.add_child(arm_pivot)
+		arm_pivots.append(arm_pivot)
 		var arm := MeshInstance3D.new()
 		arm.mesh = leg_mesh
-		arm.position = Vector3(side * 0.43, 1.03, 0)
-		arm.rotation.z = side * -0.18
+		arm.position.y = -0.31
 		arm.material_override = skin
-		player.add_child(arm)
+		arm_pivot.add_child(arm)
+	_box(player, "ShirtNumberBacking", Vector3(0.27, 0.34, 0.025), Vector3(0, 1.12, -0.405), _mat(Color(0.10, 0.16, 0.24)))
 
 func _build_ball() -> void:
 	ball = RigidBody3D.new()
@@ -203,6 +259,7 @@ func _build_ball() -> void:
 func _build_camera() -> void:
 	camera_pivot = Node3D.new()
 	camera_pivot.position = Vector3(-7, 1.5, 0)
+	camera_pivot.rotation.y = PI
 	add_child(camera_pivot)
 	var spring := SpringArm3D.new()
 	spring.spring_length = 8.5
@@ -210,7 +267,7 @@ func _build_camera() -> void:
 	camera_pivot.add_child(spring)
 	var cam := Camera3D.new()
 	cam.current = true
-	cam.fov = 72
+	cam.fov = 68
 	spring.add_child(cam)
 
 func _build_hud() -> void:
