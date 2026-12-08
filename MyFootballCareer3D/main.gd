@@ -26,10 +26,14 @@ var kick_animation := 0.0
 var run_cycle := 0.0
 var leg_pivots: Array[Node3D] = []
 var arm_pivots: Array[Node3D] = []
+var opponents: Array[CharacterBody3D] = []
+var opponent_tackle_timers: Array[float] = []
+var goalkeeper: CharacterBody3D
 
 func _ready() -> void:
 	_build_world()
 	_build_player()
+	_build_opponents()
 	_build_ball()
 	_build_camera()
 	_build_hud()
@@ -82,6 +86,7 @@ func _physics_process(delta: float) -> void:
 		player.velocity.y = -0.2
 	player.move_and_slide()
 	_update_dribble_assist(delta, direction)
+	_update_opponents(delta)
 	if direction.length() > 0.1:
 		player.rotation.y = atan2(-direction.x, -direction.z)
 	var moving := direction.length() > 0.1
@@ -439,6 +444,117 @@ func _add_pad_button(parent: GridContainer, caption: String, action: String) -> 
 		b.button_up.connect(func(): held[action] = false)
 	parent.add_child(b)
 
+
+
+func _make_opponent(name: String, at: Vector3, keeper := false) -> CharacterBody3D:
+	var actor := CharacterBody3D.new()
+	actor.name = name
+	actor.position = at
+	add_child(actor)
+	var collision := CollisionShape3D.new()
+	var capsule := CapsuleShape3D.new()
+	capsule.radius = 0.38
+	capsule.height = 1.72
+	collision.shape = capsule
+	collision.position.y = 0.86
+	actor.add_child(collision)
+	var kit := _mat(Color(0.10, 0.28, 0.82) if not keeper else Color(0.95, 0.58, 0.08))
+	var skin := _mat(Color(0.66, 0.43, 0.29))
+	var torso := MeshInstance3D.new()
+	var torso_mesh := CapsuleMesh.new()
+	torso_mesh.radius = 0.37
+	torso_mesh.height = 1.05
+	torso.mesh = torso_mesh
+	torso.position.y = 1.02
+	torso.material_override = kit
+	actor.add_child(torso)
+	var head := MeshInstance3D.new()
+	var head_mesh := SphereMesh.new()
+	head_mesh.radius = 0.21
+	head_mesh.height = 0.42
+	head.mesh = head_mesh
+	head.position.y = 1.78
+	head.material_override = skin
+	actor.add_child(head)
+	for side in [-1.0, 1.0]:
+		var leg := MeshInstance3D.new()
+		var leg_mesh := CapsuleMesh.new()
+		leg_mesh.radius = 0.12
+		leg_mesh.height = 0.72
+		leg.mesh = leg_mesh
+		leg.position = Vector3(side * 0.17, 0.34, 0.0)
+		leg.material_override = _mat(Color(0.035, 0.055, 0.12))
+		actor.add_child(leg)
+		var arm := MeshInstance3D.new()
+		arm.mesh = leg_mesh
+		arm.position = Vector3(side * 0.43, 1.12, 0.0)
+		arm.material_override = skin
+		actor.add_child(arm)
+	return actor
+
+func _build_opponents() -> void:
+	# Four outfield opponents hold a defensive shape and press the ball carrier.
+	var starts := [
+		Vector3(7.0, 0.15, -7.0),
+		Vector3(10.0, 0.15, -2.4),
+		Vector3(10.0, 0.15, 2.4),
+		Vector3(7.0, 0.15, 7.0)
+	]
+	for i in range(starts.size()):
+		opponents.append(_make_opponent("Opponent_%d" % (i + 1), starts[i]))
+		opponent_tackle_timers.append(0.0)
+	goalkeeper = _make_opponent("Opponent_Goalkeeper", Vector3(FIELD_LENGTH / 2.0 - 1.1, 0.15, 0.0), true)
+
+func _update_opponents(delta: float) -> void:
+	if not ball or not player:
+		return
+	var ball_pos := ball.global_position
+	for i in range(opponents.size()):
+		var rival := opponents[i]
+		opponent_tackle_timers[i] = maxf(0.0, opponent_tackle_timers[i] - delta)
+		var home_z := [-7.0, -2.4, 2.4, 7.0][i]
+		var home_x := [7.0, 10.0, 10.0, 7.0][i]
+		var target := Vector3(home_x, rival.global_position.y, home_z)
+		# Press when the ball enters their half; otherwise recover the defensive line.
+		if ball_pos.x > -1.0 or rival.global_position.distance_to(ball_pos) < 7.0:
+			target = Vector3(clampf(ball_pos.x - 1.25, 1.0, FIELD_LENGTH / 2.0 - 3.0), rival.global_position.y, clampf(ball_pos.z + (home_z * 0.12), -10.0, 10.0))
+		var to_target := target - rival.global_position
+		to_target.y = 0.0
+		var speed := 4.7 if target.distance_to(Vector3(home_x, rival.global_position.y, home_z)) > 1.0 else 3.2
+		if to_target.length() > 0.25:
+			var move_dir := to_target.normalized()
+			rival.velocity.x = move_dir.x * speed
+			rival.velocity.z = move_dir.z * speed
+			rival.rotation.y = atan2(-move_dir.x, -move_dir.z)
+		else:
+			rival.velocity.x = move_toward(rival.velocity.x, 0.0, 12.0 * delta)
+			rival.velocity.z = move_toward(rival.velocity.z, 0.0, 12.0 * delta)
+		rival.velocity.y = -0.2
+		rival.move_and_slide()
+		# A timed tackle steals possession and clears the ball toward midfield.
+		if opponent_tackle_timers[i] <= 0.0 and rival.global_position.distance_to(ball_pos) < 1.18:
+			var clear_dir := Vector3(-1.0, 0.10, (ball_pos.z - rival.global_position.z) * 0.08).normalized()
+			ball.apply_central_impulse(clear_dir * 5.8)
+			opponent_tackle_timers[i] = 1.15
+	# Goalkeeper tracks the ball laterally and steps forward for close danger.
+	if goalkeeper:
+		var keeper_target := Vector3(FIELD_LENGTH / 2.0 - 1.1, goalkeeper.global_position.y, clampf(ball_pos.z * 0.72, -2.5, 2.5))
+		if ball_pos.x > FIELD_LENGTH / 2.0 - 10.0:
+			keeper_target.x = FIELD_LENGTH / 2.0 - 2.0
+		var keeper_delta := keeper_target - goalkeeper.global_position
+		keeper_delta.y = 0.0
+		if keeper_delta.length() > 0.12:
+			var keeper_dir := keeper_delta.normalized()
+			goalkeeper.velocity.x = keeper_dir.x * 4.2
+			goalkeeper.velocity.z = keeper_dir.z * 4.2
+			goalkeeper.rotation.y = atan2(-keeper_dir.x, -keeper_dir.z)
+		else:
+			goalkeeper.velocity.x = 0.0
+			goalkeeper.velocity.z = 0.0
+		goalkeeper.velocity.y = -0.2
+		goalkeeper.move_and_slide()
+		if ball_pos.x > FIELD_LENGTH / 2.0 - 4.0 and goalkeeper.global_position.distance_to(ball_pos) < 1.55:
+			ball.linear_velocity = Vector3(-7.0, 2.0, 0.0)
 
 func _update_dribble_assist(delta: float, direction: Vector3) -> void:
 	# Soft first-touch assistance: keep the ball playable in front of a moving player.
