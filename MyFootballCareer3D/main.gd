@@ -13,6 +13,8 @@ var camera_pivot: Node3D
 var held := {"up": false, "down": false, "left": false, "right": false}
 var match_time := 90.0
 var score := 0
+var conceded := 0
+var goal_message_time := 0.0
 var stamina := 100.0
 var sprint_held := false
 var run_cycle := 0.0
@@ -28,9 +30,13 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	match_time = maxf(0.0, match_time - delta)
+	goal_message_time = maxf(0.0, goal_message_time - delta)
 	var clock := get_node_or_null("HUD/Top/Clock")
 	if clock:
 		clock.text = "%02d:%02d" % [int(match_time) / 60, int(match_time) % 60]
+	var message := get_node_or_null("HUD/GoalMessage")
+	if message:
+		message.visible = goal_message_time > 0.0
 
 func _physics_process(delta: float) -> void:
 	if not player:
@@ -70,6 +76,7 @@ func _physics_process(delta: float) -> void:
 	if camera_pivot:
 		camera_pivot.global_position = camera_pivot.global_position.lerp(player.global_position + Vector3(0, 1.35, 0), 8.5 * delta)
 		camera_pivot.rotation.y = lerp_angle(camera_pivot.rotation.y, player.rotation.y + PI, 5.0 * delta)
+	_check_goal()
 
 func _mat(color: Color, roughness := 0.85) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
@@ -311,10 +318,20 @@ func _build_hud() -> void:
 	clock.add_theme_color_override("font_color", Color.WHITE)
 	top.add_child(clock)
 	var score_label := Label.new()
+	score_label.name = "Score"
 	score_label.text = "   0  -  0   "
 	score_label.add_theme_font_size_override("font_size", 24)
 	score_label.add_theme_color_override("font_color", Color.WHITE)
 	top.add_child(score_label)
+	var goal_message := Label.new()
+	goal_message.name = "GoalMessage"
+	goal_message.text = "GOAL!"
+	goal_message.visible = false
+	goal_message.set_anchors_preset(Control.PRESET_CENTER)
+	goal_message.position = Vector2(-120, -65)
+	goal_message.add_theme_font_size_override("font_size", 52)
+	goal_message.add_theme_color_override("font_color", Color(1.0, 0.82, 0.18))
+	layer.add_child(goal_message)
 
 	var pad := GridContainer.new()
 	pad.columns = 3
@@ -389,3 +406,30 @@ func _pass_ball() -> void:
 	if player.global_position.distance_to(ball.global_position) < 3.2:
 		var forward := -player.global_transform.basis.z
 		ball.apply_central_impulse((forward + Vector3(0, 0.08, 0)).normalized() * 5.5)
+
+func _check_goal() -> void:
+	if not ball or goal_message_time > 0.0:
+		return
+	var p := ball.global_position
+	if absf(p.z) > 3.2 or p.y > 2.6:
+		return
+	if p.x > FIELD_LENGTH / 2.0 + 0.35:
+		score += 1
+		_register_goal("GOAL!  هدف رائع")
+	elif p.x < -FIELD_LENGTH / 2.0 - 0.35:
+		conceded += 1
+		_register_goal("GOAL!  هدف للفريق المنافس")
+
+func _register_goal(message_text: String) -> void:
+	goal_message_time = 1.8
+	var message := get_node_or_null("HUD/GoalMessage")
+	if message:
+		message.text = message_text
+	var score_label := get_node_or_null("HUD/Top/Score")
+	if score_label:
+		score_label.text = "   %d  -  %d   " % [score, conceded]
+	ball.linear_velocity = Vector3.ZERO
+	ball.angular_velocity = Vector3.ZERO
+	ball.global_position = Vector3(-3.5, 0.55, 0)
+	player.global_position = Vector3(-7.0, 0.15, 0)
+	player.velocity = Vector3.ZERO
