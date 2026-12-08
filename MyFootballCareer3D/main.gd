@@ -62,6 +62,7 @@ func _physics_process(delta: float) -> void:
 	else:
 		player.velocity.y = -0.2
 	player.move_and_slide()
+	_update_dribble_assist(delta, direction)
 	if direction.length() > 0.1:
 		player.rotation.y = atan2(direction.x, direction.z)
 	var moving := direction.length() > 0.1
@@ -391,6 +392,24 @@ func _add_pad_button(parent: GridContainer, caption: String, action: String) -> 
 		b.button_down.connect(func(): held[action] = true)
 		b.button_up.connect(func(): held[action] = false)
 	parent.add_child(b)
+
+
+func _update_dribble_assist(delta: float, direction: Vector3) -> void:
+	# Soft first-touch assistance: keep the ball playable in front of a moving player.
+	if not ball or direction.length() < 0.1:
+		return
+	var offset := ball.global_position - player.global_position
+	var horizontal_offset := Vector3(offset.x, 0.0, offset.z)
+	var distance := horizontal_offset.length()
+	if distance > 2.0 or offset.y > 1.15:
+		return
+	var forward := direction.normalized()
+	if horizontal_offset.length() > 0.01 and horizontal_offset.normalized().dot(forward) < -0.15:
+		return
+	var desired_velocity := forward * (3.0 if sprint_held and stamina > 1.0 else 2.35)
+	var blend := clampf(delta * 3.8, 0.0, 0.22)
+	ball.linear_velocity.x = lerpf(ball.linear_velocity.x, desired_velocity.x, blend)
+	ball.linear_velocity.z = lerpf(ball.linear_velocity.z, desired_velocity.z, blend)
 
 func _shoot() -> void:
 	if not ball or not player:
