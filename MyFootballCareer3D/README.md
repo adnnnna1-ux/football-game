@@ -38,3 +38,15 @@
 ## ملاحظة الاختبار
 
 لم يتم بناء APK أو التحقق من تشغيل النسخة على هاتف Android في هذه المرحلة. وجود الكود في المستودع لا يعني أن المشروع اختُبر على الجهاز.
+
+
+## Career progression and match results
+
+The playable prototype now includes a timed match-end flow:
+- At 00:00, player movement and match simulation stop and a result panel appears.
+- Match XP is awarded for participation, goals, and the match result.
+- A simple player rating progression is calculated from career XP (starting at 40, capped at 99).
+- Career matches, goals, XP, and rating are saved locally in `user://career_save.cfg`.
+- The result panel can start a fresh match and reset the ball, player, defenders, goalkeeper, clock, and score.
+
+This is an early career-progression foundation, not yet a complete season, transfer, contract, or league system.
