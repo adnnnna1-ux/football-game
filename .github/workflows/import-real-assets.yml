@@ -7,6 +7,7 @@ on:
       - career-3d-rebuild
     paths:
       - .github/workflows/import-real-assets.yml
+      - MyFootballCareer3D/README.md
 
 permissions:
   contents: write
@@ -25,18 +26,18 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p MyFootballCareer3D/assets/environment MyFootballCareer3D/assets/characters
+          mkdir -p MyFootballCareer3D/assets/environment MyFootballCareer3D/assets
           curl --fail --location --retry 3 --retry-delay 2 \
             "https://www.innerscene.com/api/library/football-stadium-f7b93967/download" \
             --output MyFootballCareer3D/assets/environment/football-stadium.glb
           curl --fail --location --retry 3 --retry-delay 2 \
             "https://cdn.mint.gg/owned-artifacts/03e637fa090f6c80fa18efc99b3f944c1988972647590c5ffade036bb9664bd5" \
-            --output MyFootballCareer3D/assets/characters/footballer-character.glb
+            --output MyFootballCareer3D/assets/mint_footballer.glb
           python3 - <<'PY'
           from pathlib import Path
           files = [
               Path("MyFootballCareer3D/assets/environment/football-stadium.glb"),
-              Path("MyFootballCareer3D/assets/characters/footballer-character.glb"),
+              Path("MyFootballCareer3D/assets/mint_footballer.glb"),
           ]
           for path in files:
               data = path.read_bytes()
