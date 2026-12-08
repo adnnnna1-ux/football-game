@@ -57,6 +57,7 @@ func _physics_process(delta: float) -> void:
 		arm_pivots[i].rotation.x = sin(run_cycle + (0.0 if i == 1 else PI)) * (0.48 if moving else 0.025)
 	if camera_pivot:
 		camera_pivot.global_position = camera_pivot.global_position.lerp(player.global_position + Vector3(0, 1.35, 0), 8.5 * delta)
+		camera_pivot.rotation.y = lerp_angle(camera_pivot.rotation.y, player.rotation.y + PI, 5.0 * delta)
 
 func _mat(color: Color, roughness := 0.85) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
