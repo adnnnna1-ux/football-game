@@ -64,6 +64,7 @@ var match_passes := 0
 var match_dribbles := 0
 var match_tackles := 0
 var match_saves := 0
+var match_offsides := 0
 
 func _ready() -> void:
 	_load_career()
@@ -1179,6 +1180,22 @@ func _defend() -> void:
 			message.text = "اقترب من الخصم للدفاع"
 			goal_message_time = 0.65
 
+func _is_offside(receiver: CharacterBody3D) -> bool:
+	# The career team attacks toward +X. Check the receiver against the ball
+	# and the second-last opponent at the instant the pass is released.
+	if receiver.global_position.x <= 0.0 or receiver.global_position.x <= ball.global_position.x:
+		return false
+	var defender_positions: Array[float] = []
+	for rival in opponents:
+		defender_positions.append(rival.global_position.x)
+	if goalkeeper:
+		defender_positions.append(goalkeeper.global_position.x)
+	if defender_positions.size() < 2:
+		return false
+	defender_positions.sort()
+	var second_last_defender_x: float = defender_positions[defender_positions.size() - 2]
+	return receiver.global_position.x > second_last_defender_x + 0.15
+
 func _pass_ball() -> void:
 	if not ball or not player:
 		return
@@ -1193,6 +1210,14 @@ func _pass_ball() -> void:
 				receiver = mate
 		var pass_direction := forward
 		if receiver != null:
+			if _is_offside(receiver):
+				match_offsides += 1
+				ball.global_position = receiver.global_position + Vector3(0.0, 0.45, 0.0)
+				ball.linear_velocity = Vector3.ZERO
+				ball.angular_velocity = Vector3.ZERO
+				last_touch_team = "away"
+				_show_action_message("تسلل! ركلة حرة للفريق الأزرق")
+				return
 			pass_direction = (receiver.global_position + receiver.velocity * 0.22 - ball.global_position).normalized()
 		player_action_animation = "Pass"
 		player_action_timer = 0.42
@@ -1316,7 +1341,7 @@ func _finish_match() -> void:
 	if panel:
 		panel.visible = true
 		panel.get_node("ResultScore").text = "%d  -  %d" % [score, conceded]
-		panel.get_node("ResultStats").text = "تقييم اللاعب: %d/99\nالتسديدات: %d  |  التمريرات: %d\nالمراوغات: %d  |  الافتكاكات: %d\nخبرة المباراة: +%d XP\nإجمالي الخبرة: %d XP  |  أهداف المسيرة: %d" % [player_rating, match_shots, match_passes, match_dribbles, match_tackles, match_xp, career_xp, career_goals]
+		panel.get_node("ResultStats").text = "تقييم اللاعب: %d/99\nالتسديدات: %d  |  التمريرات: %d\nالمراوغات: %d  |  الافتكاكات: %d  |  التسلل: %d\nخبرة المباراة: +%d XP\nإجمالي الخبرة: %d XP  |  أهداف المسيرة: %d" % [player_rating, match_shots, match_passes, match_dribbles, match_tackles, match_offsides, match_xp, career_xp, career_goals]
 	var title := panel.get_node_or_null("ResultTitle") if panel else null
 	if title:
 		title.text = "فوز مستحق!" if score > conceded else ("تعادل" if score == conceded else "انتهت المباراة")
@@ -1341,6 +1366,7 @@ func _restart_match() -> void:
 	match_dribbles = 0
 	match_tackles = 0
 	match_saves = 0
+	match_offsides = 0
 	last_touch_team = "home"
 	boundary_restart_cooldown = 0.0
 	shot_charge = 0.0
