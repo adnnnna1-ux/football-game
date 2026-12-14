@@ -908,9 +908,21 @@ func _make_opponent(name: String, at: Vector3, keeper := false, kit_color: Color
 		if model:
 			model.name = "RiggedFootballer"
 			model.rotation.y = PI
-			model.scale = Vector3.ONE * 0.92
+			var height_variation := 0.90 + float(abs(name.hash()) % 9) * 0.01
+			model.scale = Vector3.ONE * height_variation
 			actor.add_child(model)
 			_apply_actor_kit(model, Color(0.95, 0.58, 0.08) if keeper else kit_color)
+			var shirt_number := Label3D.new()
+			shirt_number.name = "SquadNumber"
+			shirt_number.text = str(1 + abs(name.hash()) % 99)
+			shirt_number.font_size = 56
+			shirt_number.pixel_size = 0.0025
+			shirt_number.position = Vector3(0.0, 1.12, -0.185)
+			shirt_number.rotation.y = PI
+			shirt_number.modulate = Color(0.98, 0.98, 0.94)
+			shirt_number.outline_size = 7
+			shirt_number.outline_modulate = Color(0.08, 0.08, 0.08)
+			model.add_child(shirt_number)
 			var actor_anim := model.find_child("AnimationPlayer", true, false) as AnimationPlayer
 			if actor_anim:
 				actor.set_meta("rigged_animation", actor_anim)
@@ -962,7 +974,7 @@ func _apply_actor_kit(model: Node3D, kit_color: Color) -> void:
 			if source_material == null:
 				continue
 			var material_name := source_material.resource_name
-			if material_name == "Kit_Red" or material_name == "Sock_Red":
+			if material_name == "Kit_Red" or material_name == "Sock_Red" or surface == 4 or surface == 6:
 				var team_material := source_material.duplicate() as StandardMaterial3D
 				team_material.albedo_color = kit_color
 				mesh_instance.set_surface_override_material(surface, team_material)
