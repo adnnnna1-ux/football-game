@@ -1049,10 +1049,11 @@ func _update_opponents(delta: float) -> void:
 			goalkeeper_dive_cooldown = 0.85
 		goalkeeper.velocity.y = -0.2
 		goalkeeper.move_and_slide()
-		if ball_pos.x > FIELD_LENGTH / 2.0 - 4.0 and goalkeeper.global_position.distance_to(ball_pos) < 1.55:
+		if goalkeeper_dive_cooldown <= 0.0 and ball_pos.x > FIELD_LENGTH / 2.0 - 4.0 and goalkeeper.global_position.distance_to(ball_pos) < 1.55 and ball.linear_velocity.length() > 2.0:
 			ball.linear_velocity = Vector3(-7.0, 2.0, 0.0)
 			last_touch_team = "away"
 			match_saves += 1
+			goalkeeper_dive_cooldown = 0.7
 
 func _update_dribble_assist(delta: float, direction: Vector3) -> void:
 	# Soft first-touch assistance: keep the ball playable in front of a moving player.
@@ -1223,7 +1224,7 @@ func _check_goal() -> void:
 		_restart_from_boundary(restart, "رمية تماس للفريق %s" % ("الأحمر" if home_restart else "الأزرق"), home_restart)
 	elif absf(p.x) > FIELD_LENGTH / 2.0 + 0.55:
 		var attacking_right := p.x > 0.0
-		var home_restart := (attacking_right and last_touch_team == "away") or (not attacking_right and last_touch_team == "home")
+		var home_restart := last_touch_team == "away"
 		var is_corner := (attacking_right and last_touch_team == "away") or (not attacking_right and last_touch_team == "home")
 		var corner_z := signf(p.z)
 		if corner_z == 0.0:
