@@ -465,8 +465,7 @@ func _build_player() -> void:
 		arm_pivot.add_child(arm)
 	_box(player, "ShirtNumberBacking", Vector3(0.27, 0.34, 0.025), Vector3(0, 1.12, -0.405), _mat(Color(0.10, 0.16, 0.24)))
 
-	# Optional production character: place the licensed rigged GLB at this path.
-	# The fallback mannequin remains visible until the asset file is supplied.
+	# Load the licensed rigged GLB shipped in the repository; keep the mannequin only as a fallback.
 	_try_load_real_player()
 
 func _try_load_real_player() -> void:
@@ -1256,6 +1255,10 @@ func _restart_from_boundary(at: Vector3, message_text: String, home_restart: boo
 				nearest = rival
 		nearest.global_position = at + Vector3(1.15, 0.15, 0.0)
 		nearest.velocity = Vector3.ZERO
+		var restart_direction := Vector3(-signf(at.x), 0.12, 0.0)
+		if restart_direction.x == 0.0:
+			restart_direction = Vector3.LEFT
+		ball.apply_central_impulse(restart_direction.normalized() * 5.2)
 		last_touch_team = "away"
 	_show_action_message(message_text)
 
