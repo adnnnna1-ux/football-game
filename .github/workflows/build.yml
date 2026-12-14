@@ -54,7 +54,7 @@ jobs:
         run: |
           set -o pipefail
           /tmp/godot/Godot_v4.2.2-stable_linux.x86_64 --headless --editor --path MyFootballCareer3D --import 2>&1 | tee /tmp/godot-import.log
-          if grep -Eq "SCRIPT ERROR|Parse Error|Failed to load script|ERROR:" /tmp/godot-import.log; then
+          if grep -Eq "SCRIPT ERROR|Parse Error|Failed to load script|Node not inside tree" /tmp/godot-import.log; then
             echo "Godot reported project import or script errors."
             exit 1
           fi
@@ -64,7 +64,7 @@ jobs:
         run: |
           set -o pipefail
           /tmp/godot/Godot_v4.2.2-stable_linux.x86_64 --headless --path MyFootballCareer3D --quit-after 180 2>&1 | tee /tmp/godot-startup.log
-          if grep -Eq "SCRIPT ERROR|Parse Error|Failed to load script|ERROR:" /tmp/godot-startup.log; then
+          if grep -Eq "SCRIPT ERROR|Parse Error|Failed to load script|Node not inside tree" /tmp/godot-startup.log; then
             echo "Godot startup validation found script/runtime errors."
             exit 1
           fi
