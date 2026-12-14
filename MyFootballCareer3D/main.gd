@@ -578,35 +578,47 @@ func _build_hud() -> void:
 	var layer := CanvasLayer.new()
 	layer.name = "HUD"
 	add_child(layer)
+
+	# Compact broadcast scoreboard, matching the reference game's upper-left HUD.
 	var top := HBoxContainer.new()
 	top.name = "Top"
-	top.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	top.offset_left = 22
-	top.offset_top = 18
-	top.offset_right = -22
-	top.offset_bottom = 68
-	top.add_theme_constant_override("separation", 18)
-	layer.add_child(top)
-	var title := Label.new()
-	title.text = "MY FOOTBALL CAREER  •  ACADEMY"
-	title.add_theme_font_size_override("font_size", 22)
-	title.add_theme_color_override("font_color", Color.WHITE)
-	top.add_child(title)
-	var spacer := Control.new()
-	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	top.add_child(spacer)
-	var clock := Label.new()
-	clock.name = "Clock"
-	clock.text = "01:30"
-	clock.add_theme_font_size_override("font_size", 24)
-	clock.add_theme_color_override("font_color", Color.WHITE)
-	top.add_child(clock)
+	top.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	top.position = Vector2(18, 14)
+	top.custom_minimum_size = Vector2(330, 48)
+	top.add_theme_constant_override("separation", 10)
+	var top_panel := PanelContainer.new()
+	var top_style := StyleBoxFlat.new()
+	top_style.bg_color = Color(0.015, 0.035, 0.075, 0.88)
+	top_style.set_corner_radius_all(7)
+	top_panel.add_theme_stylebox_override("panel", top_style)
+	top.add_child(top_panel)
+	var score_row := HBoxContainer.new()
+	score_row.add_theme_constant_override("separation", 9)
+	top_panel.add_child(score_row)
+	var home := Label.new()
+	home.text = "  BLU  "
+	home.add_theme_font_size_override("font_size", 17)
+	home.add_theme_color_override("font_color", Color(0.55, 0.78, 1.0))
+	score_row.add_child(home)
 	var score_label := Label.new()
 	score_label.name = "Score"
-	score_label.text = "   0  -  0   "
-	score_label.add_theme_font_size_override("font_size", 24)
+	score_label.text = "0  :  0"
+	score_label.add_theme_font_size_override("font_size", 22)
 	score_label.add_theme_color_override("font_color", Color.WHITE)
-	top.add_child(score_label)
+	score_row.add_child(score_label)
+	var away := Label.new()
+	away.text = "  RED  "
+	away.add_theme_font_size_override("font_size", 17)
+	away.add_theme_color_override("font_color", Color(1.0, 0.48, 0.42))
+	score_row.add_child(away)
+	var clock := Label.new()
+	clock.name = "Clock"
+	clock.text = "00:00"
+	clock.add_theme_font_size_override("font_size", 20)
+	clock.add_theme_color_override("font_color", Color.WHITE)
+	top.add_child(clock)
+	layer.add_child(top)
+
 	var goal_message := Label.new()
 	goal_message.name = "GoalMessage"
 	goal_message.text = "GOAL!"
@@ -617,70 +629,73 @@ func _build_hud() -> void:
 	goal_message.add_theme_color_override("font_color", Color(1.0, 0.82, 0.18))
 	layer.add_child(goal_message)
 
+	# Left virtual D-pad, placed low and clear of the player's feet.
 	var pad := GridContainer.new()
+	pad.name = "MovePad"
 	pad.columns = 3
-	pad.position = Vector2(30, -190)
 	pad.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	pad.add_theme_constant_override("h_separation", 8)
-	pad.add_theme_constant_override("v_separation", 8)
+	pad.position = Vector2(28, -174)
+	pad.add_theme_constant_override("h_separation", 5)
+	pad.add_theme_constant_override("v_separation", 5)
 	layer.add_child(pad)
 	_add_pad_button(pad, "", "")
 	_add_pad_button(pad, "▲", "up")
 	_add_pad_button(pad, "", "")
 	_add_pad_button(pad, "◀", "left")
-	_add_pad_button(pad, "▼", "down")
+	_add_pad_button(pad, "●", "")
 	_add_pad_button(pad, "▶", "right")
-	var actions := VBoxContainer.new()
-	actions.position = Vector2(-35, -175)
+	_add_pad_button(pad, "", "")
+	_add_pad_button(pad, "▼", "down")
+	_add_pad_button(pad, "", "")
+
+	# Four round action controls on the right, like the supplied mobile screenshot.
+	var actions := GridContainer.new()
+	actions.name = "ActionPad"
+	actions.columns = 2
 	actions.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	actions.add_theme_constant_override("separation", 12)
+	actions.position = Vector2(-196, -190)
+	actions.add_theme_constant_override("h_separation", 9)
+	actions.add_theme_constant_override("v_separation", 9)
 	layer.add_child(actions)
-	var shoot := Button.new()
-	shoot.text = "اضغط للشحن ثم اترك للتسديد"
-	shoot.custom_minimum_size = Vector2(150, 58)
+	var shoot := _make_action_button("تسديد", "◉", Vector2(86, 86))
 	shoot.button_down.connect(_start_shot_charge)
 	shoot.button_up.connect(_release_shot)
 	actions.add_child(shoot)
-	var pass_button := Button.new()
-	pass_button.text = "تمرير"
-	pass_button.custom_minimum_size = Vector2(112, 58)
-	pass_button.pressed.connect(_pass_ball)
-	actions.add_child(pass_button)
-	var skill := Button.new()
-	skill.text = "مراوغة مهارية"
-	skill.custom_minimum_size = Vector2(150, 54)
-	skill.pressed.connect(_skill_move)
-	actions.add_child(skill)
-	var sprint := Button.new()
-	sprint.text = "انطلاق سريع"
-	sprint.custom_minimum_size = Vector2(112, 58)
+	var sprint := _make_action_button("انطلاق", "➤", Vector2(86, 86))
 	sprint.button_down.connect(func(): sprint_held = true)
 	sprint.button_up.connect(func(): sprint_held = false)
 	actions.add_child(sprint)
+	var skill := _make_action_button("مراوغة", "↝", Vector2(86, 86))
+	skill.pressed.connect(_skill_move)
+	actions.add_child(skill)
+	var pass_button := _make_action_button("تمرير", "➜", Vector2(86, 86))
+	pass_button.pressed.connect(_pass_ball)
+	actions.add_child(pass_button)
+
 	var bottom := HBoxContainer.new()
 	bottom.name = "Bottom"
 	bottom.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
 	bottom.offset_left = 24
-	bottom.offset_top = -48
+	bottom.offset_top = -30
 	bottom.offset_right = -24
-	bottom.offset_bottom = -14
+	bottom.offset_bottom = -8
 	bottom.alignment = BoxContainer.ALIGNMENT_CENTER
 	layer.add_child(bottom)
 	var stamina_label := Label.new()
 	stamina_label.name = "Stamina"
-	stamina_label.text = "اللياقة  100%"
-	stamina_label.add_theme_font_size_override("font_size", 18)
+	stamina_label.text = "اللياقة 100%"
+	stamina_label.add_theme_font_size_override("font_size", 15)
 	stamina_label.add_theme_color_override("font_color", Color.WHITE)
 	bottom.add_child(stamina_label)
 	var shot_label := Label.new()
 	shot_label.name = "ShotLabel"
 	shot_label.text = "قوة التسديد 0%"
-	shot_label.add_theme_font_size_override("font_size", 16)
+	shot_label.add_theme_font_size_override("font_size", 14)
 	shot_label.add_theme_color_override("font_color", Color.WHITE)
 	bottom.add_child(shot_label)
 	var shot_bar := ProgressBar.new()
 	shot_bar.name = "ShotPower"
-	shot_bar.custom_minimum_size = Vector2(150, 16)
+	shot_bar.custom_minimum_size = Vector2(110, 12)
 	shot_bar.max_value = 100.0
 	shot_bar.show_percentage = false
 	bottom.add_child(shot_bar)
@@ -716,6 +731,24 @@ func _build_hud() -> void:
 	continue_button.custom_minimum_size = Vector2(0, 54)
 	continue_button.pressed.connect(_restart_match)
 	result_layout.add_child(continue_button)
+
+func _make_action_button(caption: String, symbol: String, button_size: Vector2) -> Button:
+	var b := Button.new()
+	b.text = symbol + "\\n" + caption
+	b.custom_minimum_size = button_size
+	b.add_theme_font_size_override("font_size", 19)
+	b.add_theme_color_override("font_color", Color.WHITE)
+	var normal := StyleBoxFlat.new()
+	normal.bg_color = Color(0.025, 0.075, 0.12, 0.76)
+	normal.border_color = Color(0.20, 0.78, 0.94, 0.95)
+	normal.set_border_width_all(3)
+	normal.set_corner_radius_all(48)
+	var pressed := normal.duplicate() as StyleBoxFlat
+	pressed.bg_color = Color(0.04, 0.30, 0.42, 0.95)
+	b.add_theme_stylebox_override("normal", normal)
+	b.add_theme_stylebox_override("hover", pressed)
+	b.add_theme_stylebox_override("pressed", pressed)
+	return b
 
 func _add_pad_button(parent: GridContainer, caption: String, action: String) -> void:
 	var b := Button.new()
