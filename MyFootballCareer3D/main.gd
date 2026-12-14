@@ -460,10 +460,25 @@ func _try_load_real_player() -> void:
 
 	player_model.name = "RealFootballer"
 	player_model.position = Vector3.ZERO
-	# Source rig is authored facing +Z; the game's forward direction is -Z.
+	# The Vinish footballer is authored at real scale (1.8 m) facing +Z.
+	# Rotate it so its chest faces the match direction (-Z) without distorting proportions.
 	player_model.rotation.y = PI
 	player_model.scale = Vector3.ONE
 	player.add_child(player_model)
+
+	# Add the career shirt number to the back of the real skinned jersey.
+	# This is a 3D label parented to the rigged character, so it follows the torso.
+	var shirt_number := Label3D.new()
+	shirt_number.name = "CareerShirtNumber"
+	shirt_number.text = "10"
+	shirt_number.font_size = 72
+	shirt_number.pixel_size = 0.0025
+	shirt_number.position = Vector3(0.0, 1.12, -0.185)
+	shirt_number.rotation.y = PI
+	shirt_number.modulate = Color(0.98, 0.98, 0.94)
+	shirt_number.outline_size = 8
+	shirt_number.outline_modulate = Color(0.08, 0.08, 0.08)
+	player_model.add_child(shirt_number)
 
 	# Keep the physics capsule, remove only the procedural visual placeholder.
 	for child in player.get_children():
