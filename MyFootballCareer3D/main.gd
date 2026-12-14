@@ -22,7 +22,10 @@ var shot_charging := false
 var shot_charge := 0.0
 var skill_cooldown := 0.0
 var skill_active_time := 0.0
+var dribble_cooldown := 0.0
+var dribble_active_time := 0.0
 var kick_animation := 0.0
+var last_ball_touch_time := 0.0
 var run_cycle := 0.0
 var leg_pivots: Array[Node3D] = []
 var arm_pivots: Array[Node3D] = []
@@ -71,6 +74,9 @@ func _process(delta: float) -> void:
 		shot_label.text = "قوة التسديد %d%%" % int(shot_charge * 100.0)
 	skill_cooldown = maxf(0.0, skill_cooldown - delta)
 	skill_active_time = maxf(0.0, skill_active_time - delta)
+	dribble_cooldown = maxf(0.0, dribble_cooldown - delta)
+	dribble_active_time = maxf(0.0, dribble_active_time - delta)
+	last_ball_touch_time = maxf(0.0, last_ball_touch_time - delta)
 	kick_animation = maxf(0.0, kick_animation - delta * 2.8)
 	var clock := get_node_or_null("HUD/Top/Clock")
 	if clock:
@@ -680,6 +686,9 @@ func _build_hud() -> void:
 	sprint.button_down.connect(func(): sprint_held = true)
 	sprint.button_up.connect(func(): sprint_held = false)
 	actions.add_child(sprint)
+	var dribble := _make_action_button("مراوغة", "↝", Vector2(86, 86))
+	dribble.pressed.connect(_dribble_move)
+	actions.add_child(dribble)
 	var defend := _make_action_button("دفاع", "🛡", Vector2(86, 86))
 	defend.pressed.connect(_defend)
 	actions.add_child(defend)
@@ -958,6 +967,31 @@ func _skill_move() -> void:
 		message.text = "مراوغة مهارية!"
 		goal_message_time = 0.55
 
+func _dribble_move() -> void:
+	if dribble_cooldown > 0.0 or not player or not ball:
+		return
+	var forward := -player.global_transform.basis.z
+	var distance := player.global_position.distance_to(ball.global_position)
+	if distance > 2.7:
+		_show_action_message("اقترب من الكرة للمراوغة")
+		return
+	dribble_active_time = 0.55
+	dribble_cooldown = 1.15
+	player_action_animation = "Dribble"
+	player_action_timer = 0.48
+	_play_player_clip("Dribble")
+	# A controlled close touch keeps the ball ahead of the player's stride.
+	var touch_direction := (forward + Vector3.UP * 0.035).normalized()
+	ball.apply_central_impulse(touch_direction * 2.7)
+	last_ball_touch_time = 0.35
+	_show_action_message("مراوغة بالكرة!")
+
+func _show_action_message(message_text: String) -> void:
+	var message := get_node_or_null("HUD/GoalMessage")
+	if message:
+		message.text = message_text
+		goal_message_time = 0.7
+
 func _defend() -> void:
 	if not player or not ball:
 		return
@@ -987,7 +1021,13 @@ func _pass_ball() -> void:
 		return
 	if player.global_position.distance_to(ball.global_position) < 3.2:
 		var forward := -player.global_transform.basis.z
+		player_action_animation = "Pass"
+		player_action_timer = 0.42
+		_play_player_clip("Pass")
 		ball.apply_central_impulse((forward + Vector3(0, 0.08, 0)).normalized() * 5.5)
+		last_ball_touch_time = 0.3
+	else:
+		_show_action_message("اقترب من الكرة للتمرير")
 
 func _check_goal() -> void:
 	if not ball or goal_message_time > 0.0:
