@@ -54,6 +54,11 @@ var career_goals := 0
 var career_matches := 0
 var career_xp := 0
 var player_rating := 40
+var match_shots := 0
+var match_passes := 0
+var match_dribbles := 0
+var match_tackles := 0
+var match_saves := 0
 
 func _ready() -> void:
 	_load_career()
@@ -912,8 +917,14 @@ func _update_opponents(delta: float) -> void:
 		# A timed tackle steals possession and clears the ball toward midfield.
 		if opponent_tackle_timers[i] <= 0.0 and rival.global_position.distance_to(ball_pos) < 1.18:
 			var clear_dir := Vector3(-1.0, 0.10, (ball_pos.z - rival.global_position.z) * 0.08).normalized()
-			ball.apply_central_impulse(clear_dir * 5.8)
-			opponent_tackle_timers[i] = 1.15
+			if ball_pos.x < -FIELD_LENGTH / 2.0 + 15.0:
+				# When an opponent wins the ball near the user's penalty area, attempt a shot at goal.
+				var target_goal := Vector3(-FIELD_LENGTH / 2.0 - 1.0, 0.45, 0.0)
+				var shot_dir := (target_goal - ball.global_position).normalized()
+				ball.apply_central_impulse((shot_dir + Vector3.UP * 0.12).normalized() * 8.0)
+			else:
+				ball.apply_central_impulse(clear_dir * 5.8)
+			opponent_tackle_timers[i] = 1.45
 	# Teammates support the attack, spread into passing lanes, and recover when possession is lost.
 	for i in range(teammates.size()):
 		var mate := teammates[i]
@@ -1022,6 +1033,7 @@ func _release_shot() -> void:
 		ball.apply_central_impulse((shot_direction + Vector3.UP * lift).normalized() * power)
 		player_kick_cooldown = 0.42
 		last_ball_touch_time = 0.3
+		match_shots += 1
 	else:
 		_show_action_message("اقترب من الكرة للتسديد")
 	shot_charge = 0.0
@@ -1057,6 +1069,7 @@ func _dribble_move() -> void:
 		return
 	dribble_active_time = 0.55
 	dribble_cooldown = 1.15
+	match_dribbles += 1
 	player_action_animation = "Dribble"
 	player_action_timer = 0.48
 	_play_player_clip("Dribble")
@@ -1086,6 +1099,7 @@ func _defend() -> void:
 		var tackle_direction := (player.global_position - nearest.global_position + Vector3(0, 0.12, 0)).normalized()
 		ball.apply_central_impulse(tackle_direction * 7.2)
 		nearest.velocity += tackle_direction * 2.0
+		match_tackles += 1
 		var message := get_node_or_null("HUD/GoalMessage")
 		if message:
 			message.text = "افتكاك الكرة!"
@@ -1116,6 +1130,7 @@ func _pass_ball() -> void:
 		_play_player_clip("Pass")
 		ball.apply_central_impulse((pass_direction + Vector3(0, 0.10, 0)).normalized() * 6.2)
 		last_ball_touch_time = 0.3
+		match_passes += 1
 	else:
 		_show_action_message("اقترب من الكرة للتمرير")
 
@@ -1186,7 +1201,7 @@ func _finish_match() -> void:
 	if panel:
 		panel.visible = true
 		panel.get_node("ResultScore").text = "%d  -  %d" % [score, conceded]
-		panel.get_node("ResultStats").text = "تقييم اللاعب: %d/99\nخبرة المباراة: +%d XP\nإجمالي الخبرة: %d XP\nالأهداف في المسيرة: %d" % [player_rating, match_xp, career_xp, career_goals]
+		panel.get_node("ResultStats").text = "تقييم اللاعب: %d/99\nالتسديدات: %d  |  التمريرات: %d\nالمراوغات: %d  |  الافتكاكات: %d\nخبرة المباراة: +%d XP\nإجمالي الخبرة: %d XP  |  أهداف المسيرة: %d" % [player_rating, match_shots, match_passes, match_dribbles, match_tackles, match_xp, career_xp, career_goals]
 	var title := panel.get_node_or_null("ResultTitle") if panel else null
 	if title:
 		title.text = "فوز مستحق!" if score > conceded else ("تعادل" if score == conceded else "انتهت المباراة")
@@ -1197,6 +1212,11 @@ func _restart_match() -> void:
 	match_time = MATCH_REAL_SECONDS
 	match_over = false
 	stamina = 100.0
+	match_shots = 0
+	match_passes = 0
+	match_dribbles = 0
+	match_tackles = 0
+	match_saves = 0
 	shot_charge = 0.0
 	shot_charging = false
 	goal_message_time = 0.0
