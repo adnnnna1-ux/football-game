@@ -665,9 +665,9 @@ func _build_hud() -> void:
 	sprint.button_down.connect(func(): sprint_held = true)
 	sprint.button_up.connect(func(): sprint_held = false)
 	actions.add_child(sprint)
-	var skill := _make_action_button("مراوغة", "↝", Vector2(86, 86))
-	skill.pressed.connect(_skill_move)
-	actions.add_child(skill)
+	var defend := _make_action_button("دفاع", "🛡", Vector2(86, 86))
+	defend.pressed.connect(_defend)
+	actions.add_child(defend)
 	var pass_button := _make_action_button("تمرير", "➜", Vector2(86, 86))
 	pass_button.pressed.connect(_pass_ball)
 	actions.add_child(pass_button)
@@ -942,6 +942,30 @@ func _skill_move() -> void:
 	if message:
 		message.text = "مراوغة مهارية!"
 		goal_message_time = 0.55
+
+func _defend() -> void:
+	if not player or not ball:
+		return
+	var nearest: CharacterBody3D = null
+	var nearest_distance := 999.0
+	for rival in opponents:
+		var distance := player.global_position.distance_to(rival.global_position)
+		if distance < nearest_distance:
+			nearest_distance = distance
+			nearest = rival
+	if nearest != null and nearest_distance < 2.8:
+		var tackle_direction := (player.global_position - nearest.global_position + Vector3(0, 0.12, 0)).normalized()
+		ball.apply_central_impulse(tackle_direction * 7.2)
+		nearest.velocity += tackle_direction * 2.0
+		var message := get_node_or_null("HUD/GoalMessage")
+		if message:
+			message.text = "افتكاك الكرة!"
+			goal_message_time = 0.65
+	else:
+		var message := get_node_or_null("HUD/GoalMessage")
+		if message:
+			message.text = "اقترب من الخصم للدفاع"
+			goal_message_time = 0.65
 
 func _pass_ball() -> void:
 	if not ball or not player:
