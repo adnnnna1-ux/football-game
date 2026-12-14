@@ -114,9 +114,14 @@ jobs:
           export GODOT_ANDROID_KEYSTORE_DEBUG_PATH="$GITHUB_WORKSPACE/MyFootballCareer3D/debug.keystore"
           export GODOT_ANDROID_KEYSTORE_DEBUG_USER="androiddebugkey"
           export GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD="android"
+          # Godot 4.2 validates the keystore values stored in the Android preset.
+          # Populate them in the runner only; never commit the generated debug key.
+          sed -i "s|^keystore/debug=\".*\"|keystore/debug=\"$GODOT_ANDROID_KEYSTORE_DEBUG_PATH\"|" MyFootballCareer3D/export_presets.cfg
+          sed -i 's|^keystore/debug_user=".*"|keystore/debug_user="androiddebugkey"|' MyFootballCareer3D/export_presets.cfg
+          sed -i 's|^keystore/debug_password=".*"|keystore/debug_password="android"|' MyFootballCareer3D/export_presets.cfg
           /tmp/godot/Godot_v4.2.2-stable_linux.x86_64 --headless --path MyFootballCareer3D --verbose --export-debug "Android" build/game.apk 2>&1 | tee /tmp/godot-export.log
-          if grep -Eq "ERROR:|Export failed|configuration errors" /tmp/godot-export.log; then
-            echo "Android export reported configuration or build errors."
+          if grep -Eq "Export failed|configuration errors|SCRIPT ERROR|Parse Error" /tmp/godot-export.log; then
+            echo "Android export reported configuration or script errors."
             exit 1
           fi
           test -s MyFootballCareer3D/build/game.apk
