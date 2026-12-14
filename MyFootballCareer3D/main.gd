@@ -6,12 +6,14 @@ const FIELD_WIDTH := 26.0
 const MOVE_SPEED := 7.0
 const SPRINT_SPEED := 10.2
 const KICK_POWER := 12.5
+const MATCH_REAL_SECONDS := 360.0 # six real minutes represent a full 90-minute match
+const GAME_MINUTES_PER_REAL_SECOND := 90.0 / MATCH_REAL_SECONDS
 
 var player: CharacterBody3D
 var ball: RigidBody3D
 var camera_pivot: Node3D
 var held := {"up": false, "down": false, "left": false, "right": false}
-var match_time := 90.0
+var match_time := MATCH_REAL_SECONDS
 var score := 0
 var conceded := 0
 var goal_message_time := 0.0
@@ -32,6 +34,10 @@ var run_cycle := 0.0
 var leg_pivots: Array[Node3D] = []
 var arm_pivots: Array[Node3D] = []
 var opponents: Array[CharacterBody3D] = []
+var teammates: Array[CharacterBody3D] = []
+var teammate_home_positions: Array[Vector3] = []
+var opponent_home_positions: Array[Vector3] = []
+var home_goalkeeper: CharacterBody3D
 var opponent_tackle_timers: Array[float] = []
 var goalkeeper: CharacterBody3D
 var player_model: Node3D
@@ -84,7 +90,8 @@ func _process(delta: float) -> void:
 	kick_animation = maxf(0.0, kick_animation - delta * 2.8)
 	var clock := get_node_or_null("HUD/Top/Clock")
 	if clock:
-		clock.text = "%02d:%02d" % [int(match_time) / 60, int(match_time) % 60]
+		var game_seconds := int((MATCH_REAL_SECONDS - match_time) * GAME_MINUTES_PER_REAL_SECOND * 60.0)
+		clock.text = "%02d:%02d" % [mini(90, game_seconds / 60), game_seconds % 60]
 	var message := get_node_or_null("HUD/GoalMessage")
 	if message:
 		message.visible = goal_message_time > 0.0
@@ -805,7 +812,7 @@ func _add_pad_button(parent: GridContainer, caption: String, action: String) -> 
 	parent.add_child(b)
 
 
-func _make_opponent(name: String, at: Vector3, keeper := false) -> CharacterBody3D:
+func _make_opponent(name: String, at: Vector3, keeper := false, kit_color: Color = Color(0.10, 0.28, 0.82)) -> CharacterBody3D:
 	var actor := CharacterBody3D.new()
 	actor.name = name
 	actor.position = at
@@ -817,7 +824,7 @@ func _make_opponent(name: String, at: Vector3, keeper := false) -> CharacterBody
 	collision.shape = capsule
 	collision.position.y = 0.86
 	actor.add_child(collision)
-	var kit := _mat(Color(0.10, 0.28, 0.82) if not keeper else Color(0.95, 0.58, 0.08))
+	var kit := _mat(Color(0.95, 0.58, 0.08) if keeper else kit_color)
 	var skin := _mat(Color(0.66, 0.43, 0.29))
 	var torso := MeshInstance3D.new()
 	var torso_mesh := CapsuleMesh.new()
@@ -852,16 +859,26 @@ func _make_opponent(name: String, at: Vector3, keeper := false) -> CharacterBody
 	return actor
 
 func _build_opponents() -> void:
-	# Four outfield opponents hold a defensive shape and press the ball carrier.
-	var starts := [
-		Vector3(7.0, 0.15, -7.0),
-		Vector3(10.0, 0.15, -2.4),
-		Vector3(10.0, 0.15, 2.4),
-		Vector3(7.0, 0.15, 7.0)
+	# Full 11-v-11 formations: the career player plus ten teammates against ten rivals and a goalkeeper.
+	var home_zones := [
+		Vector3(-15.0, 0.15, 0.0),
+		Vector3(-9.0, 0.15, -9.0), Vector3(-10.0, 0.15, -3.0), Vector3(-10.0, 0.15, 3.0), Vector3(-9.0, 0.15, 9.0),
+		Vector3(-3.0, 0.15, -8.0), Vector3(-2.0, 0.15, -2.5), Vector3(-2.0, 0.15, 2.5), Vector3(-3.0, 0.15, 8.0),
+		Vector3(5.0, 0.15, -3.5), Vector3(5.0, 0.15, 3.5)
 	]
-	for i in range(starts.size()):
-		opponents.append(_make_opponent("Opponent_%d" % (i + 1), starts[i]))
+	var away_zones := [
+		Vector3(15.0, 0.15, 0.0),
+		Vector3(9.0, 0.15, -9.0), Vector3(10.0, 0.15, -3.0), Vector3(10.0, 0.15, 3.0), Vector3(9.0, 0.15, 9.0),
+		Vector3(3.0, 0.15, -8.0), Vector3(2.0, 0.15, -2.5), Vector3(2.0, 0.15, 2.5), Vector3(3.0, 0.15, 8.0),
+		Vector3(-5.0, 0.15, -3.5), Vector3(-5.0, 0.15, 3.5)
+	]
+	for i in range(1, home_zones.size()):
+		teammate_home_positions.append(home_zones[i])
+		teammates.append(_make_opponent("Teammate_%02d" % i, home_zones[i], false, Color(0.82, 0.055, 0.045)))
+		opponent_home_positions.append(away_zones[i])
+		opponents.append(_make_opponent("Opponent_%02d" % i, away_zones[i], false, Color(0.10, 0.28, 0.82)))
 		opponent_tackle_timers.append(0.0)
+	home_goalkeeper = _make_opponent("Home_Goalkeeper", Vector3(-FIELD_LENGTH / 2.0 + 1.1, 0.15, 0.0), true)
 	goalkeeper = _make_opponent("Opponent_Goalkeeper", Vector3(FIELD_LENGTH / 2.0 - 1.1, 0.15, 0.0), true)
 
 func _update_opponents(delta: float) -> void:
@@ -871,12 +888,14 @@ func _update_opponents(delta: float) -> void:
 	for i in range(opponents.size()):
 		var rival := opponents[i]
 		opponent_tackle_timers[i] = maxf(0.0, opponent_tackle_timers[i] - delta)
-		var home_z := [-7.0, -2.4, 2.4, 7.0][i]
-		var home_x := [7.0, 10.0, 10.0, 7.0][i]
+		var home := opponent_home_positions[i]
+		var home_z := home.z
+		var home_x := home.x
 		var target := Vector3(home_x, rival.global_position.y, home_z)
-		# Press when the ball enters their half; otherwise recover the defensive line.
-		if ball_pos.x > -1.0 or rival.global_position.distance_to(ball_pos) < 7.0:
-			target = Vector3(clampf(ball_pos.x - 1.25, 1.0, FIELD_LENGTH / 2.0 - 3.0), rival.global_position.y, clampf(ball_pos.z + (home_z * 0.12), -10.0, 10.0))
+		# The nearest two defenders press; the rest keep their tactical shape.
+		var press_radius := 8.5 if i < 2 else 5.0
+		if ball_pos.x > -2.0 and rival.global_position.distance_to(ball_pos) < press_radius:
+			target = Vector3(clampf(ball_pos.x - 1.25, 1.0, FIELD_LENGTH / 2.0 - 2.0), rival.global_position.y, clampf(ball_pos.z + (home_z * 0.12), -10.0, 10.0))
 		var to_target := target - rival.global_position
 		to_target.y = 0.0
 		var speed := 4.7 if target.distance_to(Vector3(home_x, rival.global_position.y, home_z)) > 1.0 else 3.2
@@ -895,6 +914,41 @@ func _update_opponents(delta: float) -> void:
 			var clear_dir := Vector3(-1.0, 0.10, (ball_pos.z - rival.global_position.z) * 0.08).normalized()
 			ball.apply_central_impulse(clear_dir * 5.8)
 			opponent_tackle_timers[i] = 1.15
+	# Teammates support the attack, spread into passing lanes, and recover when possession is lost.
+	for i in range(teammates.size()):
+		var mate := teammates[i]
+		var home := teammate_home_positions[i]
+		var support_target := home
+		if ball_pos.x < 5.0:
+			support_target = Vector3(home.x + clampf(ball_pos.x * 0.22, -2.0, 2.0), home.y, home.z + clampf(ball_pos.z * 0.18, -1.8, 1.8))
+		else:
+			support_target = Vector3(home.x + 3.0, home.y, home.z * 0.78)
+		var mate_delta := support_target - mate.global_position
+		mate_delta.y = 0.0
+		if mate_delta.length() > 0.3:
+			var mate_dir := mate_delta.normalized()
+			mate.velocity.x = mate_dir.x * 4.0
+			mate.velocity.z = mate_dir.z * 4.0
+			mate.rotation.y = atan2(-mate_dir.x, -mate_dir.z)
+		else:
+			mate.velocity.x = move_toward(mate.velocity.x, 0.0, 10.0 * delta)
+			mate.velocity.z = move_toward(mate.velocity.z, 0.0, 10.0 * delta)
+		mate.velocity.y = -0.2
+		mate.move_and_slide()
+	# Home goalkeeper tracks the ball and guards the opposite goal.
+	if home_goalkeeper:
+		var home_target := Vector3(-FIELD_LENGTH / 2.0 + 1.1, home_goalkeeper.global_position.y, clampf(ball_pos.z * 0.65, -2.4, 2.4))
+		var home_delta := home_target - home_goalkeeper.global_position
+		home_delta.y = 0.0
+		if home_delta.length() > 0.12:
+			var home_dir := home_delta.normalized()
+			home_goalkeeper.velocity.x = home_dir.x * 3.8
+			home_goalkeeper.velocity.z = home_dir.z * 3.8
+		else:
+			home_goalkeeper.velocity.x = 0.0
+			home_goalkeeper.velocity.z = 0.0
+		home_goalkeeper.velocity.y = -0.2
+		home_goalkeeper.move_and_slide()
 	# Goalkeeper tracks the ball laterally and steps forward for close danger.
 	if goalkeeper:
 		var keeper_target := Vector3(FIELD_LENGTH / 2.0 - 1.1, goalkeeper.global_position.y, clampf(ball_pos.z * 0.72, -2.5, 2.5))
@@ -1130,7 +1184,7 @@ func _finish_match() -> void:
 func _restart_match() -> void:
 	score = 0
 	conceded = 0
-	match_time = 90.0
+	match_time = MATCH_REAL_SECONDS
 	match_over = false
 	stamina = 100.0
 	shot_charge = 0.0
