@@ -239,7 +239,7 @@ func _build_world() -> void:
 	add_child(ring)
 	# Penalty boxes and goals
 	for side in [-1.0, 1.0]:
-		var gx := side * (FIELD_LENGTH/2.0 - 0.25)
+		var gx: float = side * (FIELD_LENGTH / 2.0 - 0.25)
 		_box(self, "PenaltyFront", Vector3(0.10, 0.025, 14.0), Vector3(side * (FIELD_LENGTH/2.0 - 5.5), -0.03, 0), white)
 		_box(self, "PenaltyTop", Vector3(11.0, 0.025, 0.10), Vector3(side * (FIELD_LENGTH/2.0 - 5.5), -0.03, -7), white)
 		_box(self, "PenaltyBottom", Vector3(11.0, 0.025, 0.10), Vector3(side * (FIELD_LENGTH/2.0 - 5.5), -0.03, 7), white)
@@ -295,7 +295,7 @@ func _build_crowd() -> void:
 			for col in range(45):
 				var seat_x := -21.0 + col * 0.96
 				var seat_y := 0.76 + row * 1.18
-				var seat_z := side * (14.8 + row * 0.12)
+				var seat_z: float = side * (14.8 + float(row) * 0.12)
 				var shirt_material: Material = palette[(col * 7 + row * 3 + int(side + 1.0)) % palette.size()]
 				var torso := MeshInstance3D.new()
 				var torso_mesh := CapsuleMesh.new()
