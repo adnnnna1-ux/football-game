@@ -141,6 +141,13 @@ func _physics_process(delta: float) -> void:
 	var stamina_label := get_node_or_null("HUD/Bottom/Stamina")
 	if stamina_label:
 		stamina_label.text = "اللياقة  %d%%" % int(stamina)
+	var stamina_bar := get_node_or_null("HUD/Bottom/StaminaBar") as ProgressBar
+	if stamina_bar:
+		stamina_bar.value = stamina
+		var fill := StyleBoxFlat.new()
+		fill.bg_color = Color(0.24, 0.82, 0.42) if stamina > 55.0 else (Color(0.96, 0.72, 0.18) if stamina > 25.0 else Color(0.92, 0.24, 0.20))
+		fill.set_corner_radius_all(6)
+		stamina_bar.add_theme_stylebox_override("fill", fill)
 	if not player.is_on_floor():
 		player.velocity.y -= 22.0 * delta
 	else:
@@ -760,6 +767,21 @@ func _build_hud() -> void:
 	stamina_label.add_theme_font_size_override("font_size", 15)
 	stamina_label.add_theme_color_override("font_color", Color.WHITE)
 	bottom.add_child(stamina_label)
+	var stamina_bar := ProgressBar.new()
+	stamina_bar.name = "StaminaBar"
+	stamina_bar.custom_minimum_size = Vector2(150, 12)
+	stamina_bar.max_value = 100.0
+	stamina_bar.value = 100.0
+	stamina_bar.show_percentage = false
+	var stamina_fill := StyleBoxFlat.new()
+	stamina_fill.bg_color = Color(0.24, 0.82, 0.42)
+	stamina_fill.set_corner_radius_all(6)
+	stamina_bar.add_theme_stylebox_override("fill", stamina_fill)
+	var stamina_track := StyleBoxFlat.new()
+	stamina_track.bg_color = Color(0.035, 0.06, 0.09, 0.88)
+	stamina_track.set_corner_radius_all(6)
+	stamina_bar.add_theme_stylebox_override("background", stamina_track)
+	bottom.add_child(stamina_bar)
 	var shot_label := Label.new()
 	shot_label.name = "ShotLabel"
 	shot_label.text = "قوة التسديد 0%"
@@ -1442,6 +1464,8 @@ func _finish_match() -> void:
 		title.text = "فوز مستحق!" if score > conceded else ("تعادل" if score == conceded else "انتهت المباراة")
 
 func _restart_match() -> void:
+	stamina = 100.0
+	sprint_held = false
 	score = 0
 	conceded = 0
 	match_time = MATCH_REAL_SECONDS
