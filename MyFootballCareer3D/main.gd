@@ -610,7 +610,7 @@ func _build_ball() -> void:
 		panel.mesh = panel_mesh
 		panel.scale = Vector3(1.0, 0.55, 0.35)
 		panel.position = panel_pos
-		panel.look_at(panel_pos * 2.0, Vector3.UP)
+		panel.rotation.y = atan2(panel_pos.x, panel_pos.z)
 		panel.material_override = panel_material
 		ball.add_child(panel)
 
