@@ -28,6 +28,8 @@ var dribble_cooldown := 0.0
 var dribble_active_time := 0.0
 var kick_animation := 0.0
 var last_ball_touch_time := 0.0
+var last_touch_team := "home"
+var boundary_restart_cooldown := 0.0
 var goalkeeper_dive_cooldown := 0.0
 var player_kick_cooldown := 0.0
 var run_cycle := 0.0
@@ -102,6 +104,7 @@ func _process(delta: float) -> void:
 	dribble_cooldown = maxf(0.0, dribble_cooldown - delta)
 	dribble_active_time = maxf(0.0, dribble_active_time - delta)
 	last_ball_touch_time = maxf(0.0, last_ball_touch_time - delta)
+	boundary_restart_cooldown = maxf(0.0, boundary_restart_cooldown - delta)
 	goalkeeper_dive_cooldown = maxf(0.0, goalkeeper_dive_cooldown - delta)
 	player_kick_cooldown = maxf(0.0, player_kick_cooldown - delta)
 	kick_animation = maxf(0.0, kick_animation - delta * 2.8)
@@ -976,6 +979,7 @@ func _update_opponents(delta: float) -> void:
 		# A timed tackle steals possession and clears the ball toward midfield.
 		if opponent_tackle_timers[i] <= 0.0 and rival.global_position.distance_to(ball_pos) < 1.18:
 			var clear_dir := Vector3(-1.0, 0.10, (ball_pos.z - rival.global_position.z) * 0.08).normalized()
+			last_touch_team = "away"
 			if ball_pos.x < -FIELD_LENGTH / 2.0 + 15.0:
 				# When an opponent wins the ball near the user's penalty area, attempt a shot at goal.
 				var target_goal := Vector3(-FIELD_LENGTH / 2.0 - 1.0, 0.45, 0.0)
@@ -1047,6 +1051,8 @@ func _update_opponents(delta: float) -> void:
 		goalkeeper.move_and_slide()
 		if ball_pos.x > FIELD_LENGTH / 2.0 - 4.0 and goalkeeper.global_position.distance_to(ball_pos) < 1.55:
 			ball.linear_velocity = Vector3(-7.0, 2.0, 0.0)
+			last_touch_team = "away"
+			match_saves += 1
 
 func _update_dribble_assist(delta: float, direction: Vector3) -> void:
 	# Soft first-touch assistance: keep the ball playable in front of a moving player.
@@ -1090,6 +1096,7 @@ func _release_shot() -> void:
 		var power := lerpf(7.0, KICK_POWER * 1.85, shot_charge)
 		var lift := lerpf(0.08, 0.42, shot_charge)
 		ball.apply_central_impulse((shot_direction + Vector3.UP * lift).normalized() * power)
+		last_touch_team = "home"
 		player_kick_cooldown = 0.42
 		last_ball_touch_time = 0.3
 		match_shots += 1
@@ -1113,6 +1120,7 @@ func _skill_move() -> void:
 	skill_cooldown = 2.2
 	if ball and player.global_position.distance_to(ball.global_position) < 2.4:
 		ball.apply_central_impulse((forward + lateral * 0.55 + Vector3.UP * 0.08).normalized() * 4.2)
+		last_touch_team = "home"
 	var message := get_node_or_null("HUD/GoalMessage")
 	if message:
 		message.text = "مراوغة مهارية!"
@@ -1135,6 +1143,7 @@ func _dribble_move() -> void:
 	# A controlled close touch keeps the ball ahead of the player's stride.
 	var touch_direction := (forward + Vector3.UP * 0.035).normalized()
 	ball.apply_central_impulse(touch_direction * 2.7)
+	last_touch_team = "home"
 	last_ball_touch_time = 0.35
 	_show_action_message("مراوغة بالكرة!")
 
@@ -1157,6 +1166,7 @@ func _defend() -> void:
 	if nearest != null and nearest_distance < 2.8:
 		var tackle_direction := (player.global_position - nearest.global_position + Vector3(0, 0.12, 0)).normalized()
 		ball.apply_central_impulse(tackle_direction * 7.2)
+		last_touch_team = "home"
 		nearest.velocity += tackle_direction * 2.0
 		match_tackles += 1
 		var message := get_node_or_null("HUD/GoalMessage")
@@ -1188,23 +1198,65 @@ func _pass_ball() -> void:
 		player_action_timer = 0.42
 		_play_player_clip("Pass")
 		ball.apply_central_impulse((pass_direction + Vector3(0, 0.10, 0)).normalized() * 6.2)
+		last_touch_team = "home"
 		last_ball_touch_time = 0.3
 		match_passes += 1
 	else:
 		_show_action_message("اقترب من الكرة للتمرير")
 
 func _check_goal() -> void:
-	if not ball or goal_message_time > 0.0:
+	if not ball or goal_message_time > 0.0 or boundary_restart_cooldown > 0.0:
 		return
 	var p := ball.global_position
-	if absf(p.z) > 3.2 or p.y > 2.6:
+	if absf(p.z) <= 3.2 and p.y <= 2.6:
+		if p.x > FIELD_LENGTH / 2.0 + 0.35:
+			score += 1
+			_register_goal("GOAL!  هدف رائع")
+			return
+		elif p.x < -FIELD_LENGTH / 2.0 - 0.35:
+			conceded += 1
+			_register_goal("GOAL!  هدف للفريق المنافس")
+			return
+	if absf(p.z) > FIELD_WIDTH / 2.0 + 0.55:
+		var home_restart := last_touch_team == "away"
+		var restart := Vector3(clampf(p.x, -FIELD_LENGTH / 2.0 + 1.0, FIELD_LENGTH / 2.0 - 1.0), 0.48, signf(p.z) * (FIELD_WIDTH / 2.0 - 0.65))
+		_restart_from_boundary(restart, "رمية تماس للفريق %s" % ("الأحمر" if home_restart else "الأزرق"), home_restart)
+	elif absf(p.x) > FIELD_LENGTH / 2.0 + 0.55:
+		var attacking_right := p.x > 0.0
+		var home_restart := (attacking_right and last_touch_team == "away") or (not attacking_right and last_touch_team == "home")
+		var is_corner := (attacking_right and last_touch_team == "away") or (not attacking_right and last_touch_team == "home")
+		var corner_z := signf(p.z)
+		if corner_z == 0.0:
+			corner_z = 1.0
+		var restart_x := FIELD_LENGTH / 2.0 - 0.85 if attacking_right else -FIELD_LENGTH / 2.0 + 0.85
+		var restart_z := corner_z * (FIELD_WIDTH / 2.0 - 0.85) if is_corner else clampf(p.z, -2.2, 2.2)
+		var restart := Vector3(restart_x, 0.48, restart_z)
+		var restart_text := "ركلة ركنية" if is_corner else "ركلة مرمى"
+		_restart_from_boundary(restart, "%s للفريق %s" % [restart_text, "الأحمر" if home_restart else "الأزرق"], home_restart)
+
+func _restart_from_boundary(at: Vector3, message_text: String, home_restart: bool) -> void:
+	if not ball:
 		return
-	if p.x > FIELD_LENGTH / 2.0 + 0.35:
-		score += 1
-		_register_goal("GOAL!  هدف رائع")
-	elif p.x < -FIELD_LENGTH / 2.0 - 0.35:
-		conceded += 1
-		_register_goal("GOAL!  هدف للفريق المنافس")
+	ball.global_position = at
+	ball.linear_velocity = Vector3.ZERO
+	ball.angular_velocity = Vector3.ZERO
+	boundary_restart_cooldown = 1.0
+	if home_restart and player:
+		player.global_position = at + Vector3(-1.15, 0.15, 0.0)
+		player.velocity = Vector3.ZERO
+		last_touch_team = "home"
+	elif not home_restart and not opponents.is_empty():
+		var nearest: CharacterBody3D = opponents[0]
+		var nearest_distance := INF
+		for rival in opponents:
+			var distance := rival.global_position.distance_to(at)
+			if distance < nearest_distance:
+				nearest_distance = distance
+				nearest = rival
+		nearest.global_position = at + Vector3(1.15, 0.15, 0.0)
+		nearest.velocity = Vector3.ZERO
+		last_touch_team = "away"
+	_show_action_message(message_text)
 
 func _register_goal(message_text: String) -> void:
 	goal_message_time = 1.8
@@ -1285,6 +1337,8 @@ func _restart_match() -> void:
 	match_dribbles = 0
 	match_tackles = 0
 	match_saves = 0
+	last_touch_team = "home"
+	boundary_restart_cooldown = 0.0
 	shot_charge = 0.0
 	shot_charging = false
 	goal_message_time = 0.0
