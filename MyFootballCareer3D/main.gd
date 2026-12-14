@@ -1122,6 +1122,7 @@ func _skill_move() -> void:
 	if ball and player.global_position.distance_to(ball.global_position) < 2.4:
 		ball.apply_central_impulse((forward + lateral * 0.55 + Vector3.UP * 0.08).normalized() * 4.2)
 		last_touch_team = "home"
+		last_touch_team = "home"
 	var message := get_node_or_null("HUD/GoalMessage")
 	if message:
 		message.text = "مراوغة مهارية!"
@@ -1341,7 +1342,7 @@ func _finish_match() -> void:
 	if panel:
 		panel.visible = true
 		panel.get_node("ResultScore").text = "%d  -  %d" % [score, conceded]
-		panel.get_node("ResultStats").text = "تقييم اللاعب: %d/99\nالتسديدات: %d  |  التمريرات: %d\nالمراوغات: %d  |  الافتكاكات: %d  |  التسلل: %d\nخبرة المباراة: +%d XP\nإجمالي الخبرة: %d XP  |  أهداف المسيرة: %d" % [player_rating, match_shots, match_passes, match_dribbles, match_tackles, match_offsides, match_xp, career_xp, career_goals]
+		panel.get_node("ResultStats").text = "تقييم اللاعب: %d/99\nالتسديدات: %d  |  التصديات: %d  |  التمريرات: %d\nالمراوغات: %d  |  الافتكاكات: %d  |  التسلل: %d\nخبرة المباراة: +%d XP\nإجمالي الخبرة: %d XP  |  أهداف المسيرة: %d" % [player_rating, match_shots, match_saves, match_passes, match_dribbles, match_tackles, match_offsides, match_xp, career_xp, career_goals]
 	var title := panel.get_node_or_null("ResultTitle") if panel else null
 	if title:
 		title.text = "فوز مستحق!" if score > conceded else ("تعادل" if score == conceded else "انتهت المباراة")
