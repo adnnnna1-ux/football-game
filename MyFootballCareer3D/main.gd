@@ -991,9 +991,12 @@ func _build_opponents() -> void:
 		Vector3(3.0, 0.15, -8.0), Vector3(2.0, 0.15, -2.5), Vector3(2.0, 0.15, 2.5), Vector3(3.0, 0.15, 8.0),
 		Vector3(-5.0, 0.15, -3.5), Vector3(-5.0, 0.15, 3.5)
 	]
-	for i in range(1, home_zones.size()):
+	# Eleven per side including the controlled player and each goalkeeper:
+	# nine AI teammates + the controlled player + home keeper against ten rivals + away keeper.
+	for i in range(1, home_zones.size() - 1):
 		teammate_home_positions.append(home_zones[i])
 		teammates.append(_make_opponent("Teammate_%02d" % i, home_zones[i], false, Color(0.82, 0.055, 0.045)))
+	for i in range(1, away_zones.size()):
 		opponent_home_positions.append(away_zones[i])
 		opponents.append(_make_opponent("Opponent_%02d" % i, away_zones[i], false, Color(0.10, 0.28, 0.82)))
 		opponent_tackle_timers.append(0.0)
