@@ -50,6 +50,7 @@ var crowd_clock := 0.0
 var player_action_animation := ""
 var player_action_timer := 0.0
 var match_over := false
+var match_paused := false
 var halftime_done := false
 var halftime_break_time := 0.0
 var career_goals := 0
@@ -74,7 +75,7 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	_animate_crowd(delta)
 	player_action_timer = maxf(0.0, player_action_timer - delta)
-	if not match_over:
+	if not match_over and not match_paused:
 		if halftime_break_time > 0.0:
 			halftime_break_time = maxf(0.0, halftime_break_time - delta)
 			if halftime_break_time == 0.0:
@@ -113,7 +114,7 @@ func _process(delta: float) -> void:
 		message.visible = goal_message_time > 0.0
 
 func _physics_process(delta: float) -> void:
-	if match_over or halftime_break_time > 0.0 or not player:
+	if match_over or match_paused or halftime_break_time > 0.0 or not player:
 		return
 	var direction := Vector3(
 		float(held["right"]) - float(held["left"]),
@@ -672,6 +673,16 @@ func _build_hud() -> void:
 	top.add_child(clock)
 	layer.add_child(top)
 
+	var pause_button := Button.new()
+	pause_button.name = "PauseButton"
+	pause_button.text = "Ⅱ"
+	pause_button.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	pause_button.position = Vector2(-68, 14)
+	pause_button.custom_minimum_size = Vector2(52, 48)
+	pause_button.add_theme_font_size_override("font_size", 23)
+	pause_button.pressed.connect(_toggle_pause)
+	layer.add_child(pause_button)
+
 	var goal_message := Label.new()
 	goal_message.name = "GoalMessage"
 	goal_message.text = "GOAL!"
@@ -787,6 +798,43 @@ func _build_hud() -> void:
 	continue_button.custom_minimum_size = Vector2(0, 54)
 	continue_button.pressed.connect(_restart_match)
 	result_layout.add_child(continue_button)
+
+	var pause_panel := PanelContainer.new()
+	pause_panel.name = "PauseMenu"
+	pause_panel.set_anchors_preset(Control.PRESET_CENTER)
+	pause_panel.position = Vector2(-190, -150)
+	pause_panel.custom_minimum_size = Vector2(380, 300)
+	pause_panel.visible = false
+	layer.add_child(pause_panel)
+	var pause_layout := VBoxContainer.new()
+	pause_layout.add_theme_constant_override("separation", 16)
+	pause_panel.add_child(pause_layout)
+	var pause_title := Label.new()
+	pause_title.text = "المباراة متوقفة"
+	pause_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	pause_title.add_theme_font_size_override("font_size", 28)
+	pause_layout.add_child(pause_title)
+	var resume_button := Button.new()
+	resume_button.text = "متابعة المباراة"
+	resume_button.custom_minimum_size = Vector2(0, 54)
+	resume_button.pressed.connect(_toggle_pause)
+	pause_layout.add_child(resume_button)
+	var pause_restart := Button.new()
+	pause_restart.text = "إعادة المباراة"
+	pause_restart.custom_minimum_size = Vector2(0, 54)
+	pause_restart.pressed.connect(_restart_match)
+	pause_layout.add_child(pause_restart)
+
+func _toggle_pause() -> void:
+	if match_over:
+		return
+	match_paused = not match_paused
+	var panel := get_node_or_null("HUD/PauseMenu")
+	if panel:
+		panel.visible = match_paused
+	var pause_button := get_node_or_null("HUD/PauseButton")
+	if pause_button:
+		pause_button.text = "▶" if match_paused else "Ⅱ"
 
 func _make_action_button(caption: String, symbol: String, button_size: Vector2) -> Button:
 	var b := Button.new()
@@ -1222,6 +1270,13 @@ func _restart_match() -> void:
 	conceded = 0
 	match_time = MATCH_REAL_SECONDS
 	match_over = false
+	match_paused = false
+	var pause_panel := get_node_or_null("HUD/PauseMenu")
+	if pause_panel:
+		pause_panel.visible = false
+	var pause_button := get_node_or_null("HUD/PauseButton")
+	if pause_button:
+		pause_button.text = "Ⅱ"
 	halftime_done = false
 	halftime_break_time = 0.0
 	stamina = 100.0
