@@ -13,13 +13,15 @@
 - الحركات المضمّنة: Idle وWalk وRun.
 - الترخيص: CC BY 4.0، يتطلب إضافة نسبة العمل إلى صاحبه في اعتمادات اللعبة.
 
-صفحة النموذج والتنزيل:
+صفحة النموذج والترخيص:
 https://vinish.dev/free-3d-models/athletes
 
-في صفحة Athletes افتح نموذج **Footballer** ثم اختر **Download GLB**. ضع الملف داخل:
-`MyFootballCareer3D/assets/footballer_rigged.glb`
+**تم التحقق من وجود ملف النموذج داخل المستودع بالفعل**:
+`MyFootballCareer3D/assets/characters/footballer.glb` (نحو 705 KB).
+الكود يحمّل هذا الملف أولاً بوصفه اللاعب الأساسي، ويضيف رقم القميص 10، ثم يشغّل مقاطع Idle/Walk/Run عبر AnimationPlayer عند توفرها.
 
-بعدها افتح المشروع في Godot وانتظر استيراد الملف. الكود يكتشف AnimationPlayer ويشغّل Idle/Walk/Run تلقائياً حسب حركة اللاعب، ويعكس اتجاه النموذج ليتوافق مع اتجاه حركة اللعبة.
+اعتماد مطلوب داخل اللعبة:
+"Footballer" by vinish.dev (https://vinish.dev/free-3d-models/), CC BY 4.0.
 
 اعتماد مطلوب داخل اللعبة:
 "Footballer" by vinish.dev (https://vinish.dev/free-3d-models/), CC BY 4.0.
