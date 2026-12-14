@@ -31,6 +31,7 @@ var last_ball_touch_time := 0.0
 var last_touch_team := "home"
 var boundary_restart_cooldown := 0.0
 var goalkeeper_dive_cooldown := 0.0
+var home_goalkeeper_dive_cooldown := 0.0
 var player_kick_cooldown := 0.0
 var run_cycle := 0.0
 var leg_pivots: Array[Node3D] = []
@@ -107,6 +108,7 @@ func _process(delta: float) -> void:
 	last_ball_touch_time = maxf(0.0, last_ball_touch_time - delta)
 	boundary_restart_cooldown = maxf(0.0, boundary_restart_cooldown - delta)
 	goalkeeper_dive_cooldown = maxf(0.0, goalkeeper_dive_cooldown - delta)
+	home_goalkeeper_dive_cooldown = maxf(0.0, home_goalkeeper_dive_cooldown - delta)
 	player_kick_cooldown = maxf(0.0, player_kick_cooldown - delta)
 	kick_animation = maxf(0.0, kick_animation - delta * 2.8)
 	var clock := get_node_or_null("HUD/Top/Clock")
@@ -841,7 +843,7 @@ func _toggle_pause() -> void:
 
 func _make_action_button(caption: String, symbol: String, button_size: Vector2) -> Button:
 	var b := Button.new()
-	b.text = symbol + "\\n" + caption
+	b.text = symbol + "\n" + caption
 	b.custom_minimum_size = button_size
 	b.add_theme_font_size_override("font_size", 19)
 	b.add_theme_color_override("font_color", Color.WHITE)
@@ -1021,8 +1023,21 @@ func _update_opponents(delta: float) -> void:
 		else:
 			home_goalkeeper.velocity.x = 0.0
 			home_goalkeeper.velocity.z = 0.0
+		# React to shots travelling toward the home goal, then parry away from danger.
+		if home_goalkeeper_dive_cooldown <= 0.0 and ball_pos.x < -FIELD_LENGTH / 2.0 + 7.0 and ball.linear_velocity.x < -5.0 and absf(ball_pos.z - home_goalkeeper.global_position.z) < 3.8:
+			var home_dive_side := signf(ball_pos.z - home_goalkeeper.global_position.z)
+			if home_dive_side == 0.0:
+				home_dive_side = 1.0
+			home_goalkeeper.velocity.z += home_dive_side * 6.2
+			home_goalkeeper.velocity.x += 1.6
+			home_goalkeeper_dive_cooldown = 0.85
 		home_goalkeeper.velocity.y = -0.2
 		home_goalkeeper.move_and_slide()
+		if home_goalkeeper_dive_cooldown <= 0.0 and ball_pos.x < -FIELD_LENGTH / 2.0 + 4.0 and home_goalkeeper.global_position.distance_to(ball_pos) < 1.55 and ball.linear_velocity.length() > 2.0:
+			ball.linear_velocity = Vector3(7.0, 2.0, 0.0)
+			last_touch_team = "home"
+			match_saves += 1
+			home_goalkeeper_dive_cooldown = 0.7
 	# Goalkeeper tracks the ball laterally and steps forward for close danger.
 	if goalkeeper:
 		var keeper_target := Vector3(FIELD_LENGTH / 2.0 - 1.1, goalkeeper.global_position.y, clampf(ball_pos.z * 0.72, -2.5, 2.5))
@@ -1074,6 +1089,8 @@ func _update_dribble_assist(delta: float, direction: Vector3) -> void:
 
 
 func _start_shot_charge() -> void:
+	if match_over or match_paused or halftime_break_time > 0.0:
+		return
 	shot_charging = true
 	shot_charge = 0.12
 
@@ -1081,6 +1098,9 @@ func _release_shot() -> void:
 	if not shot_charging:
 		return
 	shot_charging = false
+	if match_over or match_paused or halftime_break_time > 0.0:
+		shot_charge = 0.0
+		return
 	if not ball or not player:
 		shot_charge = 0.0
 		return
@@ -1106,7 +1126,7 @@ func _release_shot() -> void:
 	shot_charge = 0.0
 
 func _skill_move() -> void:
-	if skill_cooldown > 0.0 or not player:
+	if match_over or match_paused or halftime_break_time > 0.0 or skill_cooldown > 0.0 or not player:
 		return
 	var forward := -player.global_transform.basis.z
 	var lateral := Vector3.ZERO
@@ -1122,14 +1142,13 @@ func _skill_move() -> void:
 	if ball and player.global_position.distance_to(ball.global_position) < 2.4:
 		ball.apply_central_impulse((forward + lateral * 0.55 + Vector3.UP * 0.08).normalized() * 4.2)
 		last_touch_team = "home"
-		last_touch_team = "home"
 	var message := get_node_or_null("HUD/GoalMessage")
 	if message:
 		message.text = "مراوغة مهارية!"
 		goal_message_time = 0.55
 
 func _dribble_move() -> void:
-	if dribble_cooldown > 0.0 or not player or not ball:
+	if match_over or match_paused or halftime_break_time > 0.0 or dribble_cooldown > 0.0 or not player or not ball:
 		return
 	var forward := -player.global_transform.basis.z
 	var distance := player.global_position.distance_to(ball.global_position)
@@ -1156,7 +1175,7 @@ func _show_action_message(message_text: String) -> void:
 		goal_message_time = 0.7
 
 func _defend() -> void:
-	if not player or not ball:
+	if match_over or match_paused or halftime_break_time > 0.0 or not player or not ball:
 		return
 	var nearest: CharacterBody3D = null
 	var nearest_distance := 999.0
@@ -1198,7 +1217,7 @@ func _is_offside(receiver: CharacterBody3D) -> bool:
 	return receiver.global_position.x > second_last_defender_x + 0.15
 
 func _pass_ball() -> void:
-	if not ball or not player:
+	if match_over or match_paused or halftime_break_time > 0.0 or not ball or not player:
 		return
 	if player.global_position.distance_to(ball.global_position) < 3.2:
 		var forward := -player.global_transform.basis.z
@@ -1249,7 +1268,7 @@ func _check_goal() -> void:
 		_restart_from_boundary(restart, "رمية تماس للفريق %s" % ("الأحمر" if home_restart else "الأزرق"), home_restart)
 	elif absf(p.x) > FIELD_LENGTH / 2.0 + 0.55:
 		var attacking_right := p.x > 0.0
-		var home_restart := last_touch_team == "away"
+		var home_restart := (attacking_right and last_touch_team == "away") or (not attacking_right and last_touch_team == "home")
 		var is_corner := (attacking_right and last_touch_team == "away") or (not attacking_right and last_touch_team == "home")
 		var corner_z := signf(p.z)
 		if corner_z == 0.0:
