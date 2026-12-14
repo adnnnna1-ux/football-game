@@ -45,7 +45,7 @@ jobs:
           SDKMANAGER="$(find "$ANDROID_DIR/cmdline-tools" -name sdkmanager -type f | head -n 1)"
           test -x "$SDKMANAGER"
           printf 'y\n%.0s' {1..40} | "$SDKMANAGER" --licenses >/dev/null
-          "$SDKMANAGER" "platform-tools" "platforms;android-34" "build-tools;34.0.0"
+          "$SDKMANAGER" "platform-tools" "platforms;android-33" "platforms;android-34" "build-tools;33.0.2" "build-tools;34.0.0" "cmake;3.10.2.4988404" "ndk;23.2.8568313"
           echo "ANDROID_SDK_ROOT=$ANDROID_DIR" >> "$GITHUB_ENV"
           echo "ANDROID_HOME=$ANDROID_DIR" >> "$GITHUB_ENV"
 
@@ -92,15 +92,18 @@ jobs:
           echo "Java: $JAVA_DIR"
           echo "Android SDK: $ANDROID_DIR"
           test -x "$JAVA_DIR/bin/javac"
-          test -d "$ANDROID_DIR/build-tools/34.0.0"
+          test -d "$ANDROID_DIR/build-tools/33.0.2"
+          test -d "$ANDROID_DIR/platforms/android-33"
           test -d "$ANDROID_DIR/platforms/android-34"
+          test -d "$ANDROID_DIR/ndk/23.2.8568313"
+          test -d "$ANDROID_DIR/cmake/3.10.2.4988404"
 
       - name: Export 64-bit Android APK
         shell: bash
         run: |
           set -o pipefail
           mkdir -p MyFootballCareer3D/build
-          /tmp/godot/Godot_v4.2.2-stable_linux.x86_64 --headless --path MyFootballCareer3D --export-debug "Android" MyFootballCareer3D/build/game.apk 2>&1 | tee /tmp/godot-export.log
+          /tmp/godot/Godot_v4.2.2-stable_linux.x86_64 --headless --path MyFootballCareer3D --verbose --export-debug "Android" MyFootballCareer3D/build/game.apk 2>&1 | tee /tmp/godot-export.log
           if grep -Eq "ERROR:|Export failed|configuration errors" /tmp/godot-export.log; then
             echo "Android export reported configuration or build errors."
             exit 1
