@@ -50,6 +50,8 @@ var crowd_clock := 0.0
 var player_action_animation := ""
 var player_action_timer := 0.0
 var match_over := false
+var halftime_done := false
+var halftime_break_time := 0.0
 var career_goals := 0
 var career_matches := 0
 var career_xp := 0
@@ -73,9 +75,18 @@ func _process(delta: float) -> void:
 	_animate_crowd(delta)
 	player_action_timer = maxf(0.0, player_action_timer - delta)
 	if not match_over:
-		match_time = maxf(0.0, match_time - delta)
-		if match_time <= 0.0:
-			_finish_match()
+		if halftime_break_time > 0.0:
+			halftime_break_time = maxf(0.0, halftime_break_time - delta)
+			if halftime_break_time == 0.0:
+				_show_action_message("انطلاق الشوط الثاني")
+		else:
+			match_time = maxf(0.0, match_time - delta)
+			if not halftime_done and match_time <= MATCH_REAL_SECONDS * 0.5:
+				halftime_done = true
+				halftime_break_time = 2.5
+				_show_action_message("نهاية الشوط الأول")
+			if match_time <= 0.0:
+				_finish_match()
 	goal_message_time = maxf(0.0, goal_message_time - delta)
 	if shot_charging:
 		shot_charge = minf(1.0, shot_charge + delta * 0.72)
@@ -102,7 +113,7 @@ func _process(delta: float) -> void:
 		message.visible = goal_message_time > 0.0
 
 func _physics_process(delta: float) -> void:
-	if match_over or not player:
+	if match_over or halftime_break_time > 0.0 or not player:
 		return
 	var direction := Vector3(
 		float(held["right"]) - float(held["left"]),
@@ -1211,6 +1222,8 @@ func _restart_match() -> void:
 	conceded = 0
 	match_time = MATCH_REAL_SECONDS
 	match_over = false
+	halftime_done = false
+	halftime_break_time = 0.0
 	stamina = 100.0
 	match_shots = 0
 	match_passes = 0
