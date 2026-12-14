@@ -26,6 +26,8 @@ var dribble_cooldown := 0.0
 var dribble_active_time := 0.0
 var kick_animation := 0.0
 var last_ball_touch_time := 0.0
+var goalkeeper_dive_cooldown := 0.0
+var player_kick_cooldown := 0.0
 var run_cycle := 0.0
 var leg_pivots: Array[Node3D] = []
 var arm_pivots: Array[Node3D] = []
@@ -77,6 +79,8 @@ func _process(delta: float) -> void:
 	dribble_cooldown = maxf(0.0, dribble_cooldown - delta)
 	dribble_active_time = maxf(0.0, dribble_active_time - delta)
 	last_ball_touch_time = maxf(0.0, last_ball_touch_time - delta)
+	goalkeeper_dive_cooldown = maxf(0.0, goalkeeper_dive_cooldown - delta)
+	player_kick_cooldown = maxf(0.0, player_kick_cooldown - delta)
 	kick_animation = maxf(0.0, kick_animation - delta * 2.8)
 	var clock := get_node_or_null("HUD/Top/Clock")
 	if clock:
@@ -906,6 +910,15 @@ func _update_opponents(delta: float) -> void:
 		else:
 			goalkeeper.velocity.x = 0.0
 			goalkeeper.velocity.z = 0.0
+		# React to a fast shot entering the six-yard area with a lateral dive.
+		var ball_velocity := ball.linear_velocity
+		if goalkeeper_dive_cooldown <= 0.0 and ball_pos.x > FIELD_LENGTH / 2.0 - 7.0 and ball_velocity.x > 5.0 and absf(ball_pos.z - goalkeeper.global_position.z) < 3.8:
+			var dive_side := signf(ball_pos.z - goalkeeper.global_position.z)
+			if dive_side == 0.0:
+				dive_side = 1.0 if int(Time.get_ticks_msec() / 250) % 2 == 0 else -1.0
+			goalkeeper.velocity.z += dive_side * 6.8
+			goalkeeper.velocity.x -= 1.8
+			goalkeeper_dive_cooldown = 0.85
 		goalkeeper.velocity.y = -0.2
 		goalkeeper.move_and_slide()
 		if ball_pos.x > FIELD_LENGTH / 2.0 - 4.0 and goalkeeper.global_position.distance_to(ball_pos) < 1.55:
@@ -940,15 +953,23 @@ func _release_shot() -> void:
 	if not ball or not player:
 		shot_charge = 0.0
 		return
-	if player.global_position.distance_to(ball.global_position) < 3.2:
-		var forward := -player.global_transform.basis.z
+	if player.global_position.distance_to(ball.global_position) < 3.2 and player_kick_cooldown <= 0.0:
+		# Aim toward the attacking goal, while retaining a little of the player's facing direction.
+		var goal_point := Vector3(FIELD_LENGTH / 2.0 + 1.0, 0.55, clampf(ball.global_position.z * 0.12, -2.1, 2.1))
+		var goal_direction := (goal_point - ball.global_position).normalized()
+		var facing := -player.global_transform.basis.z
+		var shot_direction := (goal_direction * 0.78 + facing * 0.22).normalized()
 		kick_animation = 1.0
 		player_action_animation = "Kick"
 		player_action_timer = 0.72
 		_play_player_clip("Kick")
 		var power := lerpf(7.0, KICK_POWER * 1.85, shot_charge)
 		var lift := lerpf(0.08, 0.42, shot_charge)
-		ball.apply_central_impulse((forward + Vector3(0, lift, 0)).normalized() * power)
+		ball.apply_central_impulse((shot_direction + Vector3.UP * lift).normalized() * power)
+		player_kick_cooldown = 0.42
+		last_ball_touch_time = 0.3
+	else:
+		_show_action_message("اقترب من الكرة للتسديد")
 	shot_charge = 0.0
 
 func _skill_move() -> void:
