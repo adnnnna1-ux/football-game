@@ -508,6 +508,9 @@ func _play_player_clip(clip_name: String) -> bool:
 		"walk": ["walk", "walking"],
 		"run": ["run", "running", "jog"],
 		"kick": ["kick", "shoot", "shot"],
+		"pass": ["pass", "kick", "walk"],
+		"dribble": ["dribble", "run", "jog"],
+		"tackle": ["tackle", "defend", "run"],
 		"celebrate": ["celebrat", "victory", "goal", "cheer"]
 	}
 	var candidates: Array = aliases.get(wanted, [wanted])
@@ -521,8 +524,10 @@ func _play_player_clip(clip_name: String) -> bool:
 
 	# The rigged footballer source currently provides Idle, Walk and Run only.
 	# Use a real available clip rather than pretending Kick/Celebrate exists.
-	if wanted == "kick":
+	if wanted == "kick" or wanted == "dribble" or wanted == "tackle":
 		return _play_player_clip("Run")
+	if wanted == "pass":
+		return _play_player_clip("Walk")
 	if wanted == "celebrate":
 		return _play_player_clip("Idle")
 	return false
