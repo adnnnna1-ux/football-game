@@ -753,18 +753,14 @@ func _make_action_button(caption: String, symbol: String, button_size: Vector2) 
 func _add_pad_button(parent: GridContainer, caption: String, action: String) -> void:
 	var b := Button.new()
 	b.text = caption
-	b.custom_minimum_size = Vector2(66, 62)
-	b.add_theme_font_size_override("font_size", 24)
+	b.custom_minimum_size = Vector2(58, 58)
+	b.add_theme_font_size_override("font_size", 22)
 	b.add_theme_color_override("font_color", Color(0.96, 0.98, 1.0))
 	var normal := StyleBoxFlat.new()
-	normal.bg_color = Color(0.035, 0.09, 0.15, 0.88)
-	normal.border_color = Color(0.32, 0.72, 0.92, 0.9)
-	normal.set_border_width_all(2)
-	normal.set_corner_radius_all(14)
-	normal.content_margin_left = 8.0
-	normal.content_margin_right = 8.0
-	normal.content_margin_top = 6.0
-	normal.content_margin_bottom = 6.0
+	normal.bg_color = Color(0.035, 0.09, 0.15, 0.72) if caption != "" else Color(0.0, 0.0, 0.0, 0.0)
+	normal.border_color = Color(0.32, 0.78, 0.96, 0.88) if caption != "" else Color(0.0, 0.0, 0.0, 0.0)
+	normal.set_border_width_all(2 if caption != "" else 0)
+	normal.set_corner_radius_all(30)
 	var pressed := normal.duplicate() as StyleBoxFlat
 	pressed.bg_color = Color(0.08, 0.32, 0.48, 0.96)
 	b.add_theme_stylebox_override("normal", normal)
@@ -774,7 +770,6 @@ func _add_pad_button(parent: GridContainer, caption: String, action: String) -> 
 		b.button_down.connect(func(): held[action] = true)
 		b.button_up.connect(func(): held[action] = false)
 	parent.add_child(b)
-
 
 
 func _make_opponent(name: String, at: Vector3, keeper := false) -> CharacterBody3D:
