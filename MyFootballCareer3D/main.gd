@@ -900,6 +900,24 @@ func _make_opponent(name: String, at: Vector3, keeper := false, kit_color: Color
 	collision.shape = capsule
 	collision.position.y = 0.86
 	actor.add_child(collision)
+	# Use the same licensed, rigged human footballer for every outfield player and keeper.
+	# Recolor only the kit surfaces so the two teams remain visually distinct.
+	var rigged_scene := load("res://assets/characters/footballer.glb") as PackedScene
+	if rigged_scene:
+		var model := rigged_scene.instantiate() as Node3D
+		if model:
+			model.name = "RiggedFootballer"
+			model.rotation.y = PI
+			model.scale = Vector3.ONE * 0.92
+			actor.add_child(model)
+			_apply_actor_kit(model, Color(0.95, 0.58, 0.08) if keeper else kit_color)
+			var actor_anim := model.find_child("AnimationPlayer", true, false) as AnimationPlayer
+			if actor_anim:
+				actor.set_meta("rigged_animation", actor_anim)
+				if actor_anim.has_animation("Idle"):
+					actor_anim.play("Idle")
+			return actor
+	# Procedural fallback if the rigged GLB cannot be imported.
 	var kit := _mat(Color(0.95, 0.58, 0.08) if keeper else kit_color)
 	var skin := _mat(Color(0.66, 0.43, 0.29))
 	var torso := MeshInstance3D.new()
@@ -933,6 +951,31 @@ func _make_opponent(name: String, at: Vector3, keeper := false, kit_color: Color
 		arm.material_override = skin
 		actor.add_child(arm)
 	return actor
+
+func _apply_actor_kit(model: Node3D, kit_color: Color) -> void:
+	for node in model.find_children("*", "MeshInstance3D", true, false):
+		var mesh_instance := node as MeshInstance3D
+		if mesh_instance == null or mesh_instance.mesh == null:
+			continue
+		for surface in range(mesh_instance.mesh.get_surface_count()):
+			var source_material := mesh_instance.mesh.surface_get_material(surface) as StandardMaterial3D
+			if source_material == null:
+				continue
+			var material_name := source_material.resource_name
+			if material_name == "Kit_Red" or material_name == "Sock_Red":
+				var team_material := source_material.duplicate() as StandardMaterial3D
+				team_material.albedo_color = kit_color
+				mesh_instance.set_surface_override_material(surface, team_material)
+
+func _update_rigged_actor(actor: CharacterBody3D) -> void:
+	if actor == null or not actor.has_meta("rigged_animation"):
+		return
+	var actor_anim := actor.get_meta("rigged_animation") as AnimationPlayer
+	if actor_anim == null:
+		return
+	var desired_clip := "Run" if Vector2(actor.velocity.x, actor.velocity.z).length() > 0.45 else "Idle"
+	if actor_anim.has_animation(desired_clip) and (not actor_anim.is_playing() or actor_anim.current_animation != desired_clip):
+		actor_anim.play(desired_clip, 0.16)
 
 func _build_opponents() -> void:
 	# Full 11-v-11 formations: the career player plus ten teammates against ten rivals and a goalkeeper.
@@ -985,6 +1028,7 @@ func _update_opponents(delta: float) -> void:
 			rival.velocity.z = move_toward(rival.velocity.z, 0.0, 12.0 * delta)
 		rival.velocity.y = -0.2
 		rival.move_and_slide()
+		_update_rigged_actor(rival)
 		# A timed tackle steals possession and clears the ball toward midfield.
 		if opponent_tackle_timers[i] <= 0.0 and rival.global_position.distance_to(ball_pos) < 1.18:
 			var clear_dir := Vector3(-1.0, 0.10, (ball_pos.z - rival.global_position.z) * 0.08).normalized()
@@ -1018,6 +1062,7 @@ func _update_opponents(delta: float) -> void:
 			mate.velocity.z = move_toward(mate.velocity.z, 0.0, 10.0 * delta)
 		mate.velocity.y = -0.2
 		mate.move_and_slide()
+		_update_rigged_actor(mate)
 	# Home goalkeeper tracks the ball and guards the opposite goal.
 	if home_goalkeeper:
 		var home_target := Vector3(-FIELD_LENGTH / 2.0 + 1.1, home_goalkeeper.global_position.y, clampf(ball_pos.z * 0.65, -2.4, 2.4))
@@ -1040,6 +1085,7 @@ func _update_opponents(delta: float) -> void:
 			home_goalkeeper_dive_cooldown = 0.85
 		home_goalkeeper.velocity.y = -0.2
 		home_goalkeeper.move_and_slide()
+		_update_rigged_actor(home_goalkeeper)
 		if home_goalkeeper_dive_cooldown <= 0.0 and ball_pos.x < -FIELD_LENGTH / 2.0 + 4.0 and home_goalkeeper.global_position.distance_to(ball_pos) < 1.55 and ball.linear_velocity.length() > 2.0:
 			ball.linear_velocity = Vector3(7.0, 2.0, 0.0)
 			last_touch_team = "home"
@@ -1071,6 +1117,7 @@ func _update_opponents(delta: float) -> void:
 			goalkeeper_dive_cooldown = 0.85
 		goalkeeper.velocity.y = -0.2
 		goalkeeper.move_and_slide()
+		_update_rigged_actor(goalkeeper)
 		if goalkeeper_dive_cooldown <= 0.0 and ball_pos.x > FIELD_LENGTH / 2.0 - 4.0 and goalkeeper.global_position.distance_to(ball_pos) < 1.55 and ball.linear_velocity.length() > 2.0:
 			ball.linear_velocity = Vector3(-7.0, 2.0, 0.0)
 			last_touch_team = "away"
