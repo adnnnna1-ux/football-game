@@ -82,12 +82,16 @@ jobs:
           JAVA_DIR="$JAVA_HOME"
           ANDROID_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
           mkdir -p "$HOME/.config/godot"
+          DEBUG_KEYSTORE="$GITHUB_WORKSPACE/MyFootballCareer3D/debug.keystore"
           cat > "$HOME/.config/godot/editor_settings-4.2.tres" << EOT
           [gd_resource type="EditorSettings" format=3]
 
           [resource]
           export/android/java_sdk_path = "$JAVA_DIR"
           export/android/android_sdk_path = "$ANDROID_DIR"
+          export/android/debug_keystore = "$DEBUG_KEYSTORE"
+          export/android/debug_keystore_user = "androiddebugkey"
+          export/android/debug_keystore_pass = "android"
           EOT
           echo "Java: $JAVA_DIR"
           echo "Android SDK: $ANDROID_DIR"
@@ -103,7 +107,10 @@ jobs:
         run: |
           set -o pipefail
           mkdir -p MyFootballCareer3D/build
-          /tmp/godot/Godot_v4.2.2-stable_linux.x86_64 --headless --path MyFootballCareer3D --verbose --export-debug "Android" MyFootballCareer3D/build/game.apk 2>&1 | tee /tmp/godot-export.log
+          export GODOT_ANDROID_KEYSTORE_DEBUG_PATH="$GITHUB_WORKSPACE/MyFootballCareer3D/debug.keystore"
+          export GODOT_ANDROID_KEYSTORE_DEBUG_USER="androiddebugkey"
+          export GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD="android"
+          /tmp/godot/Godot_v4.2.2-stable_linux.x86_64 --headless --path MyFootballCareer3D --verbose --export-debug "Android" build/game.apk 2>&1 | tee /tmp/godot-export.log
           if grep -Eq "ERROR:|Export failed|configuration errors" /tmp/godot-export.log; then
             echo "Android export reported configuration or build errors."
             exit 1
