@@ -75,6 +75,7 @@ func _ready() -> void:
 	_build_ball()
 	_build_camera()
 	_build_hud()
+	_refresh_career_stats()
 
 func _process(delta: float) -> void:
 	_animate_crowd(delta)
@@ -819,6 +820,12 @@ func _build_hud() -> void:
 	pause_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	pause_title.add_theme_font_size_override("font_size", 28)
 	pause_layout.add_child(pause_title)
+	var career_stats := Label.new()
+	career_stats.name = "CareerStats"
+	career_stats.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	career_stats.add_theme_font_size_override("font_size", 17)
+	career_stats.add_theme_color_override("font_color", Color(0.82, 0.90, 1.0))
+	pause_layout.add_child(career_stats)
 	var resume_button := Button.new()
 	resume_button.text = "متابعة المباراة"
 	resume_button.custom_minimum_size = Vector2(0, 54)
@@ -1324,6 +1331,11 @@ func _register_goal(message_text: String) -> void:
 	player.global_position = Vector3(-7.0, 0.15, 0)
 	player.velocity = Vector3.ZERO
 
+func _refresh_career_stats() -> void:
+	var label := get_node_or_null("HUD/PauseMenu/CareerStats")
+	if label:
+		label.text = "ملف اللاعب  |  التقييم %d/99\nالمباريات %d  |  الأهداف %d\nنقاط الخبرة %d XP" % [player_rating, career_matches, career_goals, career_xp]
+
 func _load_career() -> void:
 	var save := ConfigFile.new()
 	if save.load("user://career_save.cfg") != OK:
@@ -1357,6 +1369,7 @@ func _finish_match() -> void:
 	career_xp += match_xp
 	player_rating = mini(99, 40 + int(career_xp / 120))
 	_save_career()
+	_refresh_career_stats()
 	var panel := get_node_or_null("HUD/MatchResult")
 	if panel:
 		panel.visible = true
