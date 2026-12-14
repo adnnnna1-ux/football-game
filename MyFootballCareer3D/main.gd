@@ -1101,10 +1101,20 @@ func _pass_ball() -> void:
 		return
 	if player.global_position.distance_to(ball.global_position) < 3.2:
 		var forward := -player.global_transform.basis.z
+		var receiver: CharacterBody3D = null
+		var best_distance := 999.0
+		for mate in teammates:
+			var to_mate := mate.global_position - player.global_position
+			if to_mate.x > 0.5 and to_mate.length() < best_distance:
+				best_distance = to_mate.length()
+				receiver = mate
+		var pass_direction := forward
+		if receiver != null:
+			pass_direction = (receiver.global_position + receiver.velocity * 0.22 - ball.global_position).normalized()
 		player_action_animation = "Pass"
 		player_action_timer = 0.42
 		_play_player_clip("Pass")
-		ball.apply_central_impulse((forward + Vector3(0, 0.08, 0)).normalized() * 5.5)
+		ball.apply_central_impulse((pass_direction + Vector3(0, 0.10, 0)).normalized() * 6.2)
 		last_ball_touch_time = 0.3
 	else:
 		_show_action_message("اقترب من الكرة للتمرير")
@@ -1196,11 +1206,17 @@ func _restart_match() -> void:
 	ball.linear_velocity = Vector3.ZERO
 	ball.angular_velocity = Vector3.ZERO
 	for i in range(opponents.size()):
-		opponents[i].global_position = [Vector3(7.0, 0.15, -7.0), Vector3(10.0, 0.15, -2.4), Vector3(10.0, 0.15, 2.4), Vector3(7.0, 0.15, 7.0)][i]
+		opponents[i].global_position = opponent_home_positions[i]
 		opponents[i].velocity = Vector3.ZERO
 	if goalkeeper:
 		goalkeeper.global_position = Vector3(FIELD_LENGTH / 2.0 - 1.1, 0.15, 0.0)
 		goalkeeper.velocity = Vector3.ZERO
+	for i in range(teammates.size()):
+		teammates[i].global_position = teammate_home_positions[i]
+		teammates[i].velocity = Vector3.ZERO
+	if home_goalkeeper:
+		home_goalkeeper.global_position = Vector3(-FIELD_LENGTH / 2.0 + 1.1, 0.15, 0.0)
+		home_goalkeeper.velocity = Vector3.ZERO
 	var panel := get_node_or_null("HUD/MatchResult")
 	if panel:
 		panel.visible = false
