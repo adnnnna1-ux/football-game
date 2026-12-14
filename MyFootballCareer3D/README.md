@@ -23,9 +23,6 @@ https://vinish.dev/free-3d-models/athletes
 اعتماد مطلوب داخل اللعبة:
 "Footballer" by vinish.dev (https://vinish.dev/free-3d-models/), CC BY 4.0.
 
-اعتماد مطلوب داخل اللعبة:
-"Footballer" by vinish.dev (https://vinish.dev/free-3d-models/), CC BY 4.0.
-
 **حدود الحركة الحالية:** النموذج يوفر Idle وWalk وRun. لا يحتوي المصدر المنشور على حركة كرة قدم مخصصة للركل أو الاحتفال؛ حالياً يستخدم الكود Run عند طلب Kick وIdle عند طلب Celebrate كحل مؤقت، وليس كحركتين مخصصتين. يجب إضافة مقاطع Kick وCelebrate لاحقاً.
 
 ### نموذج Mint الاحتياطي
@@ -42,7 +39,7 @@ https://vinish.dev/free-3d-models/athletes
 صفحة الملعب:
 https://www.innerscene.com/tools/library/3d-parts/football-stadium-f7b93967
 
-لم يتم تأكيد نجاح تنزيل هذه الأصول حتى الآن. نموذج Footballer rigged من vinish.dev يحتاج تنزيله من صفحة النموذج ووضعه في المسار الموضح أعلاه.
+تم التحقق من وجود ملف الملعب `assets/environment/football-stadium.glb` (نحو 11.6 MB) وملف اللاعب البشري `assets/characters/footballer.glb` (نحو 722 KB) داخل المستودع. توجد أيضاً نسخة احتياطية من نموذج شخصية آخر بحجم يقارب 1.37 MB. يجري تحميل الملعب والنسخة الاحتياطية عبر سير عمل الأصول.
 
 ## الموجود حالياً في المشروع
 
@@ -57,7 +54,7 @@ https://www.innerscene.com/tools/library/3d-parts/football-stadium-f7b93967
 
 1. افتح Godot 4.2 أو أحدث.
 2. اختر Import وحدد `project.godot`.
-3. ضع ملف اللاعب rigged في المسار أعلاه.
+3. انتظر اكتمال استيراد ملفات GLB عند أول فتح للمشروع؛ الأصول موجودة في المستودع.
 4. افتح المشروع واضغط Run.
 
 ## ملاحظة الاختبار
