@@ -59,6 +59,9 @@ var crowd_arm_base_z: Array[float] = []
 var crowd_clock := 0.0
 var player_action_animation := ""
 var player_action_timer := 0.0
+var player_action_side := 1.0
+var next_kick_side := 1.0
+var ball_touch_anim_cooldown := 0.0
 var match_over := false
 var match_paused := false
 var halftime_done := false
@@ -169,9 +172,22 @@ func _physics_process(delta: float) -> void:
 	player.move_and_slide()
 	_update_dribble_assist(delta, direction)
 	_update_opponents(delta)
+	ball_touch_anim_cooldown = maxf(0.0, ball_touch_anim_cooldown - delta)
 	if direction.length() > 0.1:
+		var facing_before_turn := -player.global_transform.basis.z
+		var turn_angle := atan2(facing_before_turn.cross(direction).y, facing_before_turn.dot(direction))
+		if absf(turn_angle) > 0.72 and player_action_timer <= 0.0:
+			player_action_animation = "TurnLeft" if turn_angle > 0.0 else "TurnRight"
+			player_action_side = -1.0 if turn_angle > 0.0 else 1.0
+			player_action_timer = 0.30
 		var target_rotation := atan2(-direction.x, -direction.z)
 		player.rotation.y = lerp_angle(player.rotation.y, target_rotation, clampf(delta * 11.0, 0.0, 1.0))
+		if ball and move_strength > 0.22 and player_action_timer <= 0.0 and ball_touch_anim_cooldown <= 0.0 and player.global_position.distance_to(ball.global_position) < 1.55:
+			player_action_animation = "Touch"
+			player_action_side = next_kick_side
+			next_kick_side *= -1.0
+			player_action_timer = 0.26
+			ball_touch_anim_cooldown = 0.38
 	var moving := move_strength > 0.12
 	if moving:
 		run_cycle += delta * 10.5
@@ -682,7 +698,7 @@ func _cache_player_action_bones() -> void:
 func _animate_player_action_skeleton() -> void:
 	if player_skeleton == null or action_bone_data.is_empty():
 		return
-	var duration := 0.72 if player_action_animation == "Kick" else 0.55
+	var duration := 0.78 if player_action_animation.begins_with("Kick") else (0.58 if player_action_animation == "Dribble" else 0.30)
 	var phase := clampf(1.0 - player_action_timer / duration, 0.0, 1.0)
 	var swing := sin(phase * PI)
 	for bone_data in action_bone_data:
@@ -690,26 +706,51 @@ func _animate_player_action_skeleton() -> void:
 		var kind: String = bone_data["kind"]
 		var side: float = bone_data["side"]
 		var angle := 0.0
-		if player_action_animation == "Kick":
-			if kind == "thigh" and side >= 0.0:
-				angle = -1.05 * swing
-			elif kind == "calf" and side >= 0.0:
-				angle = 0.72 * swing
-			elif kind == "foot" and side >= 0.0:
-				angle = -0.28 * swing
-			elif kind == "thigh" and side < 0.0:
-				angle = 0.18 * swing
+		var yaw := 0.0
+		if player_action_animation.begins_with("Kick"):
+			var kicking_leg := side == player_action_side
+			if kind == "thigh" and kicking_leg:
+				angle = -1.22 * swing
+			elif kind == "calf" and kicking_leg:
+				angle = 0.92 * swing
+			elif kind == "foot" and kicking_leg:
+				angle = -0.34 * swing
+			elif kind == "thigh" and not kicking_leg:
+				angle = 0.24 * swing
+			elif kind == "calf" and not kicking_leg:
+				angle = -0.12 * swing
 			elif kind == "arm":
-				angle = side * 0.22 * swing
+				angle = side * -0.30 * swing
+			elif kind == "torso":
+				yaw = -0.18 * swing
 		elif player_action_animation == "Dribble":
 			if kind == "thigh":
-				angle = sin(phase * TAU * 1.5 + (PI if side < 0.0 else 0.0)) * 0.34
+				angle = sin(phase * TAU * 1.65 + (PI if side < 0.0 else 0.0)) * 0.40
 			elif kind == "calf":
-				angle = maxf(0.0, sin(phase * TAU * 1.5 + (PI if side < 0.0 else 0.0))) * 0.38
+				angle = maxf(0.0, sin(phase * TAU * 1.65 + (PI if side < 0.0 else 0.0))) * 0.48
+			elif kind == "foot":
+				angle = sin(phase * TAU * 1.65 + (PI if side < 0.0 else 0.0)) * 0.18
 			elif kind == "arm":
-				angle = sin(phase * TAU * 1.5 + (0.0 if side < 0.0 else PI)) * 0.20
+				angle = sin(phase * TAU * 1.65 + (0.0 if side < 0.0 else PI)) * 0.24
+		elif player_action_animation == "Touch":
+			if side == player_action_side and kind == "thigh":
+				angle = -0.42 * swing
+			elif side == player_action_side and kind == "foot":
+				angle = 0.32 * swing
+			elif side != player_action_side and kind == "thigh":
+				angle = 0.16 * swing
+			elif kind == "arm":
+				angle = side * -0.12 * swing
+		elif player_action_animation == "TurnLeft" or player_action_animation == "TurnRight":
+			if kind == "torso":
+				yaw = player_action_side * 0.28 * swing
+			elif kind == "thigh":
+				angle = (0.30 if side == player_action_side else -0.20) * swing
+			elif kind == "arm":
+				angle = (0.22 if side == player_action_side else -0.22) * swing
 		var rest: Quaternion = bone_data["rest"]
-		player_skeleton.set_bone_pose_rotation(index, rest * Quaternion(Vector3.RIGHT, angle))
+		var action_rotation := Quaternion(Vector3.RIGHT, angle) * Quaternion(Vector3.UP, yaw)
+		player_skeleton.set_bone_pose_rotation(index, rest * action_rotation)
 
 func _restore_player_action_pose() -> void:
 	if player_skeleton == null:
@@ -1437,9 +1478,10 @@ func _release_shot() -> void:
 		var facing := -player.global_transform.basis.z
 		var shot_direction := (goal_direction * 0.78 + facing * 0.22).normalized()
 		kick_animation = 1.0
-		player_action_animation = "Kick"
-		player_action_timer = 0.72
-		_play_player_clip("Kick")
+		player_action_side = next_kick_side
+		next_kick_side *= -1.0
+		player_action_animation = "KickRight" if player_action_side > 0.0 else "KickLeft"
+		player_action_timer = 0.78
 		var power := lerpf(7.0, KICK_POWER * 1.85, shot_charge)
 		var lift := lerpf(0.08, 0.42, shot_charge)
 		ball.apply_central_impulse((shot_direction + Vector3.UP * lift).normalized() * power)
@@ -1485,8 +1527,8 @@ func _dribble_move() -> void:
 	dribble_cooldown = 1.15
 	match_dribbles += 1
 	player_action_animation = "Dribble"
-	player_action_timer = 0.48
-	_play_player_clip("Dribble")
+	player_action_side = next_kick_side
+	player_action_timer = 0.58
 	# A controlled close touch keeps the ball ahead of the player's stride.
 	var touch_direction := (forward + Vector3.UP * 0.035).normalized()
 	ball.apply_central_impulse(touch_direction * 2.7)
