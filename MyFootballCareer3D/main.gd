@@ -822,6 +822,8 @@ func _update_real_player_animation(moving: bool, sprinting: bool) -> void:
 	if player_action_pose_active:
 		_restore_player_action_pose()
 		player_action_pose_active = false
+	# Clear imported-clip actions too; they do not set the procedural-pose flag.
+	if player_action_animation != "":
 		player_action_animation = ""
 	if not moving:
 		player_anim.speed_scale = 1.0
