@@ -13,6 +13,11 @@ var player: CharacterBody3D
 var ball: RigidBody3D
 var camera_pivot: Node3D
 var held := {"up": false, "down": false, "left": false, "right": false}
+var move_input: Vector2 = Vector2.ZERO
+var joystick_base: Panel
+var joystick_knob: Panel
+var joystick_touch_id: int = -1
+var joystick_radius: float = 58.0
 var match_time := MATCH_REAL_SECONDS
 var score := 0
 var conceded := 0
