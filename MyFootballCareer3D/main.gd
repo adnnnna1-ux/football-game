@@ -123,11 +123,12 @@ func _process(delta: float) -> void:
 func _physics_process(delta: float) -> void:
 	if match_over or match_paused or halftime_break_time > 0.0 or not player:
 		return
-	var direction := Vector3(
-		float(held["right"]) - float(held["left"]),
-		0.0,
-		float(held["down"]) - float(held["up"])
-	).normalized()
+	var input_vector := move_input
+	if input_vector.length() < 0.08:
+		input_vector = Vector2(float(held["right"]) - float(held["left"]), float(held["down"]) - float(held["up"]))
+	input_vector = input_vector.limit_length(1.0)
+	var direction := Vector3(input_vector.x, 0.0, input_vector.y)
+	var move_strength := clampf(input_vector.length(), 0.0, 1.0)
 	var sprinting := sprint_held and direction.length() > 0.1 and stamina > 1.0
 	var current_speed := SPRINT_SPEED if sprinting else MOVE_SPEED
 	if skill_active_time > 0.0:
@@ -136,8 +137,8 @@ func _physics_process(delta: float) -> void:
 		stamina = maxf(0.0, stamina - 24.0 * delta)
 	else:
 		stamina = minf(100.0, stamina + 13.0 * delta)
-	player.velocity.x = direction.x * current_speed
-	player.velocity.z = direction.z * current_speed
+	player.velocity.x = direction.x * current_speed * move_strength
+	player.velocity.z = direction.z * current_speed * move_strength
 	var stamina_label := get_node_or_null("HUD/Bottom/Stamina")
 	if stamina_label:
 		stamina_label.text = "اللياقة  %d%%" % int(stamina)
@@ -157,7 +158,7 @@ func _physics_process(delta: float) -> void:
 	_update_opponents(delta)
 	if direction.length() > 0.1:
 		player.rotation.y = atan2(-direction.x, -direction.z)
-	var moving := direction.length() > 0.1
+	var moving := move_strength > 0.12
 	if moving:
 		run_cycle += delta * 10.5
 	else:
@@ -706,49 +707,34 @@ func _build_hud() -> void:
 	goal_message.add_theme_color_override("font_color", Color(1.0, 0.82, 0.18))
 	layer.add_child(goal_message)
 
-	# Left virtual D-pad, placed low and clear of the player's feet.
-	var pad := GridContainer.new()
-	pad.name = "MovePad"
-	pad.columns = 3
-	pad.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	pad.position = Vector2(28, -174)
-	pad.add_theme_constant_override("h_separation", 5)
-	pad.add_theme_constant_override("v_separation", 5)
-	layer.add_child(pad)
-	_add_pad_button(pad, "", "")
-	_add_pad_button(pad, "▲", "up")
-	_add_pad_button(pad, "", "")
-	_add_pad_button(pad, "◀", "left")
-	_add_pad_button(pad, "●", "")
-	_add_pad_button(pad, "▶", "right")
-	_add_pad_button(pad, "", "")
-	_add_pad_button(pad, "▼", "down")
-	_add_pad_button(pad, "", "")
+		# Large analog touch control replaces the tiny four-button D-pad.
+	_build_virtual_joystick(layer)
 
-	# Four round action controls on the right, like the supplied mobile screenshot.
+	# Large round action controls on the right.
+ on the right, like the supplied mobile screenshot.
 	var actions := GridContainer.new()
 	actions.name = "ActionPad"
 	actions.columns = 2
 	actions.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	actions.position = Vector2(-196, -190)
+	actions.position = Vector2(-232, -350)
 	actions.add_theme_constant_override("h_separation", 9)
 	actions.add_theme_constant_override("v_separation", 9)
 	layer.add_child(actions)
-	var shoot := _make_action_button("تسديد", "◉", Vector2(86, 86))
+	var shoot := _make_action_button("تسديد", "◉", Vector2(104, 104))
 	shoot.button_down.connect(_start_shot_charge)
 	shoot.button_up.connect(_release_shot)
 	actions.add_child(shoot)
-	var sprint := _make_action_button("انطلاق", "➤", Vector2(86, 86))
+	var sprint := _make_action_button("انطلاق", "➤", Vector2(104, 104))
 	sprint.button_down.connect(func(): sprint_held = true)
 	sprint.button_up.connect(func(): sprint_held = false)
 	actions.add_child(sprint)
-	var dribble := _make_action_button("مراوغة", "↝", Vector2(86, 86))
+	var dribble := _make_action_button("مراوغة", "↝", Vector2(104, 104))
 	dribble.pressed.connect(_dribble_move)
 	actions.add_child(dribble)
-	var defend := _make_action_button("دفاع", "🛡", Vector2(86, 86))
+	var defend := _make_action_button("دفاع", "🛡", Vector2(104, 104))
 	defend.pressed.connect(_defend)
 	actions.add_child(defend)
-	var pass_button := _make_action_button("تمرير", "➜", Vector2(86, 86))
+	var pass_button := _make_action_button("تمرير", "➜", Vector2(104, 104))
 	pass_button.pressed.connect(_pass_ball)
 	actions.add_child(pass_button)
 
@@ -1049,8 +1035,8 @@ func _update_opponents(delta: float) -> void:
 		var home_x := home.x
 		var target := Vector3(home_x, rival.global_position.y, home_z)
 		# The nearest two defenders press; the rest keep their tactical shape.
-		var press_radius := 8.5 if i < 2 else 5.0
-		if ball_pos.x > -2.0 and rival.global_position.distance_to(ball_pos) < press_radius:
+		var press_radius := 9.5 if i < 3 else 4.8
+		if rival.global_position.distance_to(ball_pos) < press_radius:
 			target = Vector3(clampf(ball_pos.x - 1.25, 1.0, FIELD_LENGTH / 2.0 - 2.0), rival.global_position.y, clampf(ball_pos.z + (home_z * 0.12), -10.0, 10.0))
 		var to_target := target - rival.global_position
 		to_target.y = 0.0
