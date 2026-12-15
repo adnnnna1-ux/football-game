@@ -608,13 +608,13 @@ func _prepare_real_player_visuals(model_root: Node3D) -> void:
 					var surface_name := (source.resource_name + " " + mesh_instance.name).to_lower()
 					if surface_name.contains("skin") or surface_name.contains("face") or surface_name.contains("body"):
 						tuned.roughness = 0.72
-					tuned.metallic = 0.0
+						tuned.metallic = 0.0
 					elif surface_name.contains("boot") or surface_name.contains("shoe"):
 						tuned.roughness = 0.48
-					tuned.metallic = 0.04
+						tuned.metallic = 0.04
 					else:
 						tuned.roughness = 0.84
-					tuned.metallic = 0.0
+						tuned.metallic = 0.0
 					mesh_instance.set_surface_override_material(surface, tuned)
 		for child in current.get_children():
 			mesh_nodes.append(child)
