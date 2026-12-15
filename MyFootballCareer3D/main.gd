@@ -62,6 +62,7 @@ var player_action_timer := 0.0
 var player_action_side := 1.0
 var next_kick_side := 1.0
 var ball_touch_anim_cooldown := 0.0
+var player_action_pose_active := false
 var match_over := false
 var match_paused := false
 var halftime_done := false
@@ -675,22 +676,23 @@ func _cache_player_action_bones() -> void:
 		return
 	action_bone_data.clear()
 	for bone_index in range(player_skeleton.get_bone_count()):
-		var bone_name := player_skeleton.get_bone_name(bone_index).to_lower().replace(" ", "").replace("_", "")
+		var bone_name := player_skeleton.get_bone_name(bone_index).to_lower().replace(" ", "").replace("_", "").replace("-", "")
 		var side := 0.0
 		if bone_name.contains("left") or bone_name.ends_with("l"):
 			side = -1.0
 		elif bone_name.contains("right") or bone_name.ends_with("r"):
 			side = 1.0
 		var kind := ""
-		if bone_name.contains("upleg") or bone_name.contains("thigh"):
+		# Match common Mixamo, Rigify and generic humanoid naming conventions.
+		if bone_name.contains("upleg") or bone_name.contains("upperleg") or bone_name.contains("thigh"):
 			kind = "thigh"
-		elif bone_name.contains("leg") or bone_name.contains("calf") or bone_name.contains("shin"):
+		elif bone_name.contains("lowerleg") or bone_name.contains("calf") or bone_name.contains("shin") or bone_name.contains("leg"):
 			kind = "calf"
 		elif bone_name.contains("foot") or bone_name.contains("ankle"):
 			kind = "foot"
-		elif bone_name.contains("hips") or bone_name.contains("spine") or bone_name.contains("chest"):
+		elif bone_name.contains("hips") or bone_name.contains("pelvis") or bone_name.contains("spine") or bone_name.contains("chest"):
 			kind = "torso"
-		elif bone_name.contains("arm") and (bone_name.contains("upper") or bone_name.contains("shoulder")):
+		elif bone_name.contains("upperarm") or bone_name.contains("shoulder") or bone_name.contains("arm"):
 			kind = "arm"
 		if kind != "":
 			action_bone_data.append({"index": bone_index, "kind": kind, "side": side, "rest": player_skeleton.get_bone_pose_rotation(bone_index)})
@@ -766,9 +768,13 @@ func _update_real_player_animation(moving: bool, sprinting: bool) -> void:
 	if player_action_timer > 0.0 and player_action_animation != "":
 		player_anim.stop()
 		_animate_player_action_skeleton()
+		player_action_pose_active = true
 		return
-	if player_anim.is_playing() and player_action_animation != "":
+	# Restore the cached bind pose even though AnimationPlayer was stopped during
+	# the procedural action; checking is_playing() here would skip restoration.
+	if player_action_pose_active:
 		_restore_player_action_pose()
+		player_action_pose_active = false
 		player_action_animation = ""
 	if not moving:
 		player_anim.speed_scale = 1.0
