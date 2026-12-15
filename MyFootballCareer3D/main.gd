@@ -636,9 +636,9 @@ func _prepare_real_player_visuals(model_root: Node3D) -> void:
 		for child in current.get_children():
 			mesh_nodes.append(child)
 
-func _play_player_clip(clip_name: String) -> bool:
+func _find_player_clip(clip_name: String) -> StringName:
 	if player_anim == null:
-		return false
+		return &""
 	var wanted := clip_name.to_lower()
 	var aliases := {
 		"idle": ["idle", "stand", "breath"],
@@ -655,19 +655,61 @@ func _play_player_clip(clip_name: String) -> bool:
 		var normalized := String(animation_name).to_lower().get_file()
 		for alias_name in candidates:
 			if normalized.contains(String(alias_name)):
-				if player_anim.current_animation != animation_name or not player_anim.is_playing():
-					player_anim.play(animation_name, 0.16)
-				return true
+				return StringName(animation_name)
+	return &""
 
-	# The rigged footballer source currently provides Idle, Walk and Run only.
-	# Use a real available clip rather than pretending Kick/Celebrate exists.
-	if wanted == "kick" or wanted == "dribble" or wanted == "tackle":
+func _find_action_clip(action_name: String) -> StringName:
+	if player_anim == null:
+		return &""
+	var candidates: Array[String] = []
+	match action_name:
+		"KickRight":
+			candidates = ["soccerkickright", "rightfootkick", "rightkick", "kickright", "soccerkick", "kick"]
+		"KickLeft":
+			candidates = ["soccerkickleft", "leftfootkick", "leftkick", "kickleft", "soccerkick", "kick"]
+		"Dribble":
+			candidates = ["soccerdribble", "dribble", "ballcontrol", "closecontrol"]
+		"Touch":
+			candidates = ["firsttouch", "balltouch", "soccertouch", "soccerdribble", "dribble"]
+		"TurnLeft":
+			candidates = ["turnleft", "leftturn", "pivotleft", "cutleft", "turn"]
+		"TurnRight":
+			candidates = ["turnright", "rightturn", "pivotright", "cutright", "turn"]
+	for animation_name in player_anim.get_animation_list():
+		var normalized := String(animation_name).to_lower().replace("_", "").replace("-", "").replace(" ", "")
+		for candidate in candidates:
+			if normalized.contains(candidate):
+				return StringName(animation_name)
+	return &""
+
+func _play_player_clip(clip_name: String) -> bool:
+	if player_anim == null:
+		return false
+	var clip := _find_player_clip(clip_name)
+	if clip != &"":
+		if player_anim.current_animation != clip or not player_anim.is_playing():
+			player_anim.speed_scale = 1.0
+			player_anim.play(clip, 0.16)
+		return true
+	# Keep locomotion graceful until real football action clips are supplied.
+	if clip_name.to_lower() == "kick" or clip_name.to_lower() == "dribble" or clip_name.to_lower() == "tackle":
 		return _play_player_clip("Run")
-	if wanted == "pass":
+	if clip_name.to_lower() == "pass":
 		return _play_player_clip("Walk")
-	if wanted == "celebrate":
+	if clip_name.to_lower() == "celebrate":
 		return _play_player_clip("Idle")
 	return false
+
+func _play_player_action_clip(action_name: String) -> bool:
+	var clip := _find_action_clip(action_name)
+	if clip == &"":
+		return false
+	var animation := player_anim.get_animation(clip)
+	var target_duration := 0.78 if action_name.begins_with("Kick") else (0.58 if action_name == "Dribble" else 0.30)
+	if player_anim.current_animation != clip or not player_anim.is_playing():
+		player_anim.speed_scale = maxf(0.1, animation.length / target_duration)
+		player_anim.play(clip, 0.06)
+	return true
 
 func _cache_player_action_bones() -> void:
 	player_skeleton = player_model.find_child("Skeleton3D", true, false) as Skeleton3D
@@ -766,6 +808,11 @@ func _update_real_player_animation(moving: bool, sprinting: bool) -> void:
 	if player_anim == null:
 		return
 	if player_action_timer > 0.0 and player_action_animation != "":
+		# Prefer imported football mocap clips when present on this exact rig.
+		# The procedural pose remains a safe fallback for the current 17-bone GLB.
+		if _play_player_action_clip(player_action_animation):
+			player_action_pose_active = false
+			return
 		player_anim.stop()
 		_animate_player_action_skeleton()
 		player_action_pose_active = true
