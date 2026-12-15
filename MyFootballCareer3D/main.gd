@@ -1027,6 +1027,14 @@ func _update_opponents(delta: float) -> void:
 	if not ball or not player:
 		return
 	var ball_pos := ball.global_position
+	# Identify the closest rival so only one defender contests the loose ball.
+	var closest_rival_index := -1
+	var closest_rival_distance := INF
+	for candidate_index in range(opponents.size()):
+		var candidate_distance := Vector2(opponents[candidate_index].global_position.x - ball_pos.x, opponents[candidate_index].global_position.z - ball_pos.z).length()
+		if candidate_distance < closest_rival_distance:
+			closest_rival_distance = candidate_distance
+			closest_rival_index = candidate_index
 	for i in range(opponents.size()):
 		var rival := opponents[i]
 		opponent_tackle_timers[i] = maxf(0.0, opponent_tackle_timers[i] - delta)
@@ -1052,18 +1060,34 @@ func _update_opponents(delta: float) -> void:
 		rival.velocity.y = -0.2
 		rival.move_and_slide()
 		_update_rigged_actor(rival)
-		# A timed tackle steals possession and clears the ball toward midfield.
-		if opponent_tackle_timers[i] <= 0.0 and rival.global_position.distance_to(ball_pos) < 1.18:
-			var clear_dir := Vector3(-1.0, 0.10, (ball_pos.z - rival.global_position.z) * 0.08).normalized()
+		# The closest defender chooses a shot, forward pass or controlled carry.
+		var rival_ball_distance := Vector2(rival.global_position.x - ball_pos.x, rival.global_position.z - ball_pos.z).length()
+		if i == closest_rival_index and opponent_tackle_timers[i] <= 0.0 and rival_ball_distance < 1.55:
 			last_touch_team = "away"
-			if ball_pos.x < -FIELD_LENGTH / 2.0 + 15.0:
-				# When an opponent wins the ball near the user's penalty area, attempt a shot at goal.
-				var target_goal := Vector3(-FIELD_LENGTH / 2.0 - 1.0, 0.45, 0.0)
+			var target_goal := Vector3(-FIELD_LENGTH / 2.0 - 1.0, 0.48, clampf(ball_pos.z * 0.12, -2.0, 2.0))
+			if ball_pos.x < -10.0:
+				# Attempt a shot after entering the attacking third.
 				var shot_dir := (target_goal - ball.global_position).normalized()
-				ball.apply_central_impulse((shot_dir + Vector3.UP * 0.12).normalized() * 8.0)
+				ball.apply_central_impulse((shot_dir + Vector3.UP * 0.10).normalized() * 8.6)
 			else:
-				ball.apply_central_impulse(clear_dir * 5.8)
-			opponent_tackle_timers[i] = 1.45
+				var receiver: CharacterBody3D = null
+				var receiver_score := INF
+				for teammate_index in range(opponents.size()):
+					if teammate_index == i:
+						continue
+					var candidate := opponents[teammate_index]
+					var forward_gap := rival.global_position.x - candidate.global_position.x
+					var lane_distance := rival.global_position.distance_to(candidate.global_position)
+					if forward_gap > 1.4 and lane_distance < 11.0 and lane_distance < receiver_score:
+						receiver = candidate
+						receiver_score = lane_distance
+				if receiver != null and i % 3 == 0:
+					var pass_dir := (receiver.global_position + receiver.velocity * 0.25 - ball.global_position).normalized()
+					ball.apply_central_impulse((pass_dir + Vector3.UP * 0.045).normalized() * 6.4)
+				else:
+					var carry_dir := (target_goal - ball.global_position).normalized()
+					ball.apply_central_impulse((carry_dir + Vector3.UP * 0.025).normalized() * 3.4)
+			opponent_tackle_timers[i] = 1.05
 	# Teammates support the attack, spread into passing lanes, and recover when possession is lost.
 	for i in range(teammates.size()):
 		var mate := teammates[i]
