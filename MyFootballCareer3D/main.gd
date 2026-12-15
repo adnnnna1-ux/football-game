@@ -206,6 +206,32 @@ func _box(parent: Node3D, name: String, size: Vector3, pos: Vector3, material: M
 	parent.add_child(node)
 	return node
 
+func _make_grass_material() -> ShaderMaterial:
+	# Fine procedural turf variation: avoids a flat plastic-looking pitch without
+	# requiring a large external texture, and remains inexpensive on mobile GPUs.
+	var shader := Shader.new()
+	shader.code = """
+shader_type spatial;
+render_mode diffuse_burley, specular_schlick_ggx;
+varying vec3 turf_world_pos;
+void vertex() {
+	turf_world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+}
+void fragment() {
+	vec2 cell = floor(turf_world_pos.xz * 3.2);
+	float grain = fract(sin(dot(cell, vec2(127.1, 311.7))) * 43758.5453);
+	float fine_grain = fract(sin(dot(floor(turf_world_pos.xz * 19.0), vec2(269.5, 183.3))) * 24634.6345);
+	float variation = (grain - 0.5) * 0.10 + (fine_grain - 0.5) * 0.045;
+	vec3 deep = vec3(0.025, 0.19, 0.075);
+	vec3 bright = vec3(0.075, 0.39, 0.15);
+	ALBEDO = mix(deep, bright, clamp(0.55 + variation, 0.0, 1.0));
+	ROUGHNESS = 0.94;
+}
+"""
+	var material := ShaderMaterial.new()
+	material.shader = shader
+	return material
+
 func _build_world() -> void:
 	var env := WorldEnvironment.new()
 	var environment := Environment.new()
@@ -223,7 +249,7 @@ func _build_world() -> void:
 	sun.shadow_enabled = true
 	add_child(sun)
 
-	var grass := _mat(Color(0.075, 0.34, 0.16))
+	var grass := _make_grass_material()
 	var stripe := _mat(Color(0.09, 0.39, 0.19))
 	var white := _mat(Color(0.92, 0.95, 0.88))
 	var dark := _mat(Color(0.025, 0.055, 0.075))
@@ -639,12 +665,17 @@ func _build_camera() -> void:
 	camera_pivot.rotation.y = PI
 	add_child(camera_pivot)
 	var spring := SpringArm3D.new()
-	spring.spring_length = 8.5
-	spring.rotation_degrees = Vector3(-13, 0, 0)
+	# A tighter, lower broadcast-follow view keeps the full controlled player
+	# readable while showing more of the attacking lanes ahead.
+	spring.spring_length = 7.4
+	spring.margin = 0.18
+	spring.rotation_degrees = Vector3(-11, 0, 0)
 	camera_pivot.add_child(spring)
 	var cam := Camera3D.new()
 	cam.current = true
-	cam.fov = 68
+	cam.fov = 62
+	cam.near = 0.08
+	cam.far = 180.0
 	spring.add_child(cam)
 
 func _build_hud() -> void:
@@ -870,7 +901,7 @@ func _build_virtual_joystick(layer: CanvasLayer) -> void:
 	joystick_base.size = Vector2(196, 196)
 	joystick_base.mouse_filter = Control.MOUSE_FILTER_STOP
 	var base_style := StyleBoxFlat.new()
-	base_style.bg_color = Color(0.015, 0.045, 0.075, 0.72)
+	base_style.bg_color = Color(0.015, 0.045, 0.075, 0.54)
 	base_style.border_color = Color(0.25, 0.72, 0.92, 0.92)
 	base_style.set_border_width_all(3)
 	base_style.set_corner_radius_all(98)
@@ -883,7 +914,7 @@ func _build_virtual_joystick(layer: CanvasLayer) -> void:
 	joystick_knob.size = Vector2(76, 76)
 	joystick_knob.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var knob_style := StyleBoxFlat.new()
-	knob_style.bg_color = Color(0.08, 0.48, 0.66, 0.96)
+	knob_style.bg_color = Color(0.08, 0.52, 0.72, 0.98)
 	knob_style.border_color = Color(0.72, 0.94, 1.0, 1.0)
 	knob_style.set_border_width_all(3)
 	knob_style.set_corner_radius_all(38)
@@ -934,7 +965,7 @@ func _make_action_button(caption: String, symbol: String, button_size: Vector2) 
 	var b := Button.new()
 	b.text = symbol + "\n" + caption
 	b.custom_minimum_size = button_size
-	b.add_theme_font_size_override("font_size", 19)
+	b.add_theme_font_size_override("font_size", 17)
 	b.add_theme_color_override("font_color", Color.WHITE)
 	var normal := StyleBoxFlat.new()
 	normal.bg_color = Color(0.025, 0.075, 0.12, 0.76)
