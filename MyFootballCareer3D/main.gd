@@ -688,6 +688,8 @@ func _cache_player_action_bones() -> void:
 			kind = "calf"
 		elif bone_name.contains("foot") or bone_name.contains("ankle"):
 			kind = "foot"
+		elif bone_name.contains("hips") or bone_name.contains("spine") or bone_name.contains("chest"):
+			kind = "torso"
 		elif bone_name.contains("arm") and (bone_name.contains("upper") or bone_name.contains("shoulder")):
 			kind = "arm"
 		if kind != "":
@@ -1505,6 +1507,9 @@ func _skill_move() -> void:
 	else:
 		lateral = player.global_transform.basis.x * (1.0 if int(Time.get_ticks_msec() / 500) % 2 == 0 else -1.0)
 	player.velocity += (forward * 3.0 + lateral * 2.4)
+	player_action_animation = "Dribble"
+	player_action_side = next_kick_side
+	player_action_timer = 0.58
 	skill_active_time = 0.42
 	skill_cooldown = 2.2
 	if ball and player.global_position.distance_to(ball.global_position) < 2.4:
