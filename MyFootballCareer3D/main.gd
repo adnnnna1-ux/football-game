@@ -132,8 +132,11 @@ func _physics_process(delta: float) -> void:
 	if input_vector.length() < 0.08:
 		input_vector = Vector2(float(held["right"]) - float(held["left"]), float(held["down"]) - float(held["up"]))
 	input_vector = input_vector.limit_length(1.0)
-	var direction := Vector3(input_vector.x, 0.0, input_vector.y)
 	var move_strength := clampf(input_vector.length(), 0.0, 1.0)
+	# Map the touch stick to the camera's horizontal view so "up" always
+	# means move into the space the player is looking at, even after orbiting.
+	var camera_heading := (camera_pivot.rotation.y - PI) if camera_pivot else 0.0
+	var direction := (Basis(Vector3.UP, camera_heading) * Vector3(input_vector.x, 0.0, input_vector.y)).normalized()
 	var sprinting := sprint_held and direction.length() > 0.1 and stamina > 1.0
 	var current_speed := SPRINT_SPEED if sprinting else MOVE_SPEED
 	if skill_active_time > 0.0:
@@ -609,13 +612,17 @@ func _update_real_player_animation(moving: bool, sprinting: bool) -> void:
 	if player_anim == null:
 		return
 	if player_action_timer > 0.0 and player_action_animation != "":
+		player_anim.speed_scale = 1.0
 		_play_player_clip(player_action_animation)
 		return
 	if not moving:
+		player_anim.speed_scale = 1.0
 		_play_player_clip("Idle")
 	elif sprinting:
+		player_anim.speed_scale = 1.12
 		_play_player_clip("Run")
 	else:
+		player_anim.speed_scale = 0.92
 		_play_player_clip("Walk")
 
 func _build_ball() -> void:
