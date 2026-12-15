@@ -50,6 +50,8 @@ var opponent_tackle_timers: Array[float] = []
 var goalkeeper: CharacterBody3D
 var player_model: Node3D
 var player_anim: AnimationPlayer
+var player_skeleton: Skeleton3D
+var action_bone_data: Array[Dictionary] = []
 var crowd_arm_pivots: Array[Node3D] = []
 var crowd_torso_nodes: Array[Node3D] = []
 var crowd_torso_base_y: Array[float] = []
@@ -578,6 +580,7 @@ func _try_load_real_player() -> void:
 			child.queue_free()
 
 	player_anim = player_model.find_child("AnimationPlayer", true, false) as AnimationPlayer
+	_cache_player_action_bones()
 	if player_anim:
 		print("Footballer animations: ", player_anim.get_animation_list())
 		if not _play_player_clip("Idle"):
@@ -649,13 +652,81 @@ func _play_player_clip(clip_name: String) -> bool:
 		return _play_player_clip("Idle")
 	return false
 
+func _cache_player_action_bones() -> void:
+	player_skeleton = player_model.find_child("Skeleton3D", true, false) as Skeleton3D
+	if player_skeleton == null:
+		push_warning("Rigged footballer has no Skeleton3D; procedural football actions are unavailable.")
+		return
+	action_bone_data.clear()
+	for bone_index in range(player_skeleton.get_bone_count()):
+		var bone_name := player_skeleton.get_bone_name(bone_index).to_lower().replace(" ", "").replace("_", "")
+		var side := 0.0
+		if bone_name.contains("left") or bone_name.ends_with("l"):
+			side = -1.0
+		elif bone_name.contains("right") or bone_name.ends_with("r"):
+			side = 1.0
+		var kind := ""
+		if bone_name.contains("upleg") or bone_name.contains("thigh"):
+			kind = "thigh"
+		elif bone_name.contains("leg") or bone_name.contains("calf") or bone_name.contains("shin"):
+			kind = "calf"
+		elif bone_name.contains("foot") or bone_name.contains("ankle"):
+			kind = "foot"
+		elif bone_name.contains("arm") and (bone_name.contains("upper") or bone_name.contains("shoulder")):
+			kind = "arm"
+		if kind != "":
+			action_bone_data.append({"index": bone_index, "kind": kind, "side": side, "rest": player_skeleton.get_bone_pose_rotation(bone_index)})
+	if action_bone_data.is_empty():
+		push_warning("No recognizable humanoid leg/arm bones found for action animation.")
+
+func _animate_player_action_skeleton() -> void:
+	if player_skeleton == null or action_bone_data.is_empty():
+		return
+	var duration := 0.72 if player_action_animation == "Kick" else 0.55
+	var phase := clampf(1.0 - player_action_timer / duration, 0.0, 1.0)
+	var swing := sin(phase * PI)
+	for bone_data in action_bone_data:
+		var index: int = bone_data["index"]
+		var kind: String = bone_data["kind"]
+		var side: float = bone_data["side"]
+		var angle := 0.0
+		if player_action_animation == "Kick":
+			if kind == "thigh" and side >= 0.0:
+				angle = -1.05 * swing
+			elif kind == "calf" and side >= 0.0:
+				angle = 0.72 * swing
+			elif kind == "foot" and side >= 0.0:
+				angle = -0.28 * swing
+			elif kind == "thigh" and side < 0.0:
+				angle = 0.18 * swing
+			elif kind == "arm":
+				angle = side * 0.22 * swing
+		elif player_action_animation == "Dribble":
+			if kind == "thigh":
+				angle = sin(phase * TAU * 1.5 + (PI if side < 0.0 else 0.0)) * 0.34
+			elif kind == "calf":
+				angle = maxf(0.0, sin(phase * TAU * 1.5 + (PI if side < 0.0 else 0.0))) * 0.38
+			elif kind == "arm":
+				angle = sin(phase * TAU * 1.5 + (0.0 if side < 0.0 else PI)) * 0.20
+		var rest: Quaternion = bone_data["rest"]
+		player_skeleton.set_bone_pose_rotation(index, rest * Quaternion(Vector3.RIGHT, angle))
+
+func _restore_player_action_pose() -> void:
+	if player_skeleton == null:
+		return
+	for bone_data in action_bone_data:
+		player_skeleton.set_bone_pose_rotation(bone_data["index"], bone_data["rest"])
+
 func _update_real_player_animation(moving: bool, sprinting: bool) -> void:
 	if player_anim == null:
 		return
 	if player_action_timer > 0.0 and player_action_animation != "":
-		player_anim.speed_scale = 1.0
-		_play_player_clip(player_action_animation)
+		player_anim.stop()
+		_animate_player_action_skeleton()
 		return
+	if player_anim.is_playing() and player_action_animation != "":
+		_restore_player_action_pose()
+		player_action_animation = ""
 	if not moving:
 		player_anim.speed_scale = 1.0
 		_play_player_clip("Idle")
