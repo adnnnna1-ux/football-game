@@ -247,15 +247,18 @@ func _build_world() -> void:
 	environment.background_mode = Environment.BG_SKY
 	environment.sky = Sky.new()
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	environment.ambient_light_color = Color(0.55, 0.65, 0.78)
-	environment.ambient_light_energy = 0.65
+	environment.ambient_light_color = Color(0.62, 0.69, 0.79)
+	environment.ambient_light_energy = 0.72
+	environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	env.environment = environment
 	add_child(env)
 
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-48, -28, 0)
-	sun.light_energy = 1.35
+	sun.light_energy = 1.18
 	sun.shadow_enabled = true
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+	sun.directional_shadow_max_distance = 65.0
 	add_child(sun)
 
 	var grass := _make_grass_material()
@@ -553,6 +556,7 @@ func _try_load_real_player() -> void:
 	player_model.rotation.y = PI
 	player_model.scale = Vector3.ONE
 	player.add_child(player_model)
+	_prepare_real_player_visuals(player_model)
 
 	# Add the career shirt number to the back of the real skinned jersey.
 	# This is a 3D label parented to the rigged character, so it follows the torso.
@@ -580,6 +584,19 @@ func _try_load_real_player() -> void:
 			_play_player_clip("Walk")
 	else:
 		push_warning("Player model loaded without AnimationPlayer. It will remain in its authored pose.")
+
+func _prepare_real_player_visuals(model_root: Node3D) -> void:
+	# Preserve the authored PBR textures while enabling consistent player shadows.
+	# The model remains at its authored near-real scale; no stretched body proportions.
+	var mesh_nodes: Array[Node] = [model_root]
+	while not mesh_nodes.is_empty():
+		var current: Node = mesh_nodes.pop_back()
+		if current is MeshInstance3D:
+			var mesh_instance := current as MeshInstance3D
+			mesh_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+			mesh_instance.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+		for child in current.get_children():
+			mesh_nodes.append(child)
 
 func _play_player_clip(clip_name: String) -> bool:
 	if player_anim == null:
@@ -674,21 +691,21 @@ func _build_ball() -> void:
 
 func _build_camera() -> void:
 	camera_pivot = Node3D.new()
-	camera_pivot.position = Vector3(-7, 1.5, 0)
+	camera_pivot.position = Vector3(-7, 1.35, 0)
 	camera_pivot.rotation.y = PI
 	add_child(camera_pivot)
 	var spring := SpringArm3D.new()
 	# A tighter, lower broadcast-follow view keeps the full controlled player
 	# readable while showing more of the attacking lanes ahead.
-	spring.spring_length = 7.4
-	spring.margin = 0.18
-	spring.rotation_degrees = Vector3(-11, 0, 0)
+	spring.spring_length = 6.6
+	spring.margin = 0.16
+	spring.rotation_degrees = Vector3(-13, 0, 0)
 	camera_pivot.add_child(spring)
 	var cam := Camera3D.new()
 	cam.current = true
-	cam.fov = 62
-	cam.near = 0.08
-	cam.far = 180.0
+	cam.fov = 58
+	cam.near = 0.06
+	cam.far = 220.0
 	spring.add_child(cam)
 
 func _build_hud() -> void:
