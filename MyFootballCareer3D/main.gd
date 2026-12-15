@@ -586,8 +586,9 @@ func _try_load_real_player() -> void:
 		push_warning("Player model loaded without AnimationPlayer. It will remain in its authored pose.")
 
 func _prepare_real_player_visuals(model_root: Node3D) -> void:
-	# Preserve the authored PBR textures while enabling consistent player shadows.
-	# The model remains at its authored near-real scale; no stretched body proportions.
+	# Keep the original high-resolution albedo/normal maps and tune each PBR
+	# surface for believable cloth, skin and footwear under the stadium lights.
+	# Duplicate materials so team variants and shared GLB resources stay untouched.
 	var mesh_nodes: Array[Node] = [model_root]
 	while not mesh_nodes.is_empty():
 		var current: Node = mesh_nodes.pop_back()
@@ -595,6 +596,23 @@ func _prepare_real_player_visuals(model_root: Node3D) -> void:
 			var mesh_instance := current as MeshInstance3D
 			mesh_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 			mesh_instance.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+			if mesh_instance.mesh:
+				for surface in range(mesh_instance.mesh.get_surface_count()):
+					var source := mesh_instance.get_active_material(surface) as StandardMaterial3D
+					if source == null:
+						continue
+					var tuned := source.duplicate() as StandardMaterial3D
+					var surface_name := (source.resource_name + " " + mesh_instance.name).to_lower()
+					if surface_name.contains("skin") or surface_name.contains("face") or surface_name.contains("body"):
+						tuned.roughness = 0.72
+					tuned.metallic = 0.0
+					elif surface_name.contains("boot") or surface_name.contains("shoe"):
+						tuned.roughness = 0.48
+					tuned.metallic = 0.04
+					else:
+						tuned.roughness = 0.84
+					tuned.metallic = 0.0
+					mesh_instance.set_surface_override_material(surface, tuned)
 		for child in current.get_children():
 			mesh_nodes.append(child)
 
@@ -697,13 +715,13 @@ func _build_camera() -> void:
 	var spring := SpringArm3D.new()
 	# A tighter, lower broadcast-follow view keeps the full controlled player
 	# readable while showing more of the attacking lanes ahead.
-	spring.spring_length = 6.6
+	spring.spring_length = 6.0
 	spring.margin = 0.16
 	spring.rotation_degrees = Vector3(-13, 0, 0)
 	camera_pivot.add_child(spring)
 	var cam := Camera3D.new()
 	cam.current = true
-	cam.fov = 58
+	cam.fov = 56
 	cam.near = 0.06
 	cam.far = 220.0
 	spring.add_child(cam)
