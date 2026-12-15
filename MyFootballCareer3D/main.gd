@@ -1072,6 +1072,7 @@ func _make_opponent(name: String, at: Vector3, keeper := false, kit_color: Color
 			var height_variation := 0.90 + float(abs(name.hash()) % 9) * 0.01
 			model.scale = Vector3.ONE * height_variation
 			actor.add_child(model)
+			_prepare_real_player_visuals(model)
 			_apply_actor_kit(model, Color(0.95, 0.58, 0.08) if keeper else kit_color)
 			var shirt_number := Label3D.new()
 			shirt_number.name = "SquadNumber"
