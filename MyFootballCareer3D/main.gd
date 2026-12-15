@@ -707,11 +707,10 @@ func _build_hud() -> void:
 	goal_message.add_theme_color_override("font_color", Color(1.0, 0.82, 0.18))
 	layer.add_child(goal_message)
 
-		# Large analog touch control replaces the tiny four-button D-pad.
+	# Large analog touch control replaces the tiny four-button D-pad.
 	_build_virtual_joystick(layer)
 
 	# Large round action controls on the right.
- on the right, like the supplied mobile screenshot.
 	var actions := GridContainer.new()
 	actions.name = "ActionPad"
 	actions.columns = 2
@@ -855,6 +854,76 @@ func _toggle_pause() -> void:
 	var pause_button := get_node_or_null("HUD/PauseButton")
 	if pause_button:
 		pause_button.text = "▶" if match_paused else "Ⅱ"
+
+func _build_virtual_joystick(layer: CanvasLayer) -> void:
+	# Large analog touch stick: drag anywhere inside the left pad to steer.
+	joystick_base = Panel.new()
+	joystick_base.name = "MoveJoystick"
+	joystick_base.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	joystick_base.position = Vector2(26, -220)
+	joystick_base.custom_minimum_size = Vector2(196, 196)
+	joystick_base.size = Vector2(196, 196)
+	joystick_base.mouse_filter = Control.MOUSE_FILTER_STOP
+	var base_style := StyleBoxFlat.new()
+	base_style.bg_color = Color(0.015, 0.045, 0.075, 0.72)
+	base_style.border_color = Color(0.25, 0.72, 0.92, 0.92)
+	base_style.set_border_width_all(3)
+	base_style.set_corner_radius_all(98)
+	joystick_base.add_theme_stylebox_override("panel", base_style)
+	joystick_base.gui_input.connect(_on_joystick_gui_input)
+	layer.add_child(joystick_base)
+	joystick_knob = Panel.new()
+	joystick_knob.name = "Stick"
+	joystick_knob.position = Vector2(60, 60)
+	joystick_knob.size = Vector2(76, 76)
+	joystick_knob.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var knob_style := StyleBoxFlat.new()
+	knob_style.bg_color = Color(0.08, 0.48, 0.66, 0.96)
+	knob_style.border_color = Color(0.72, 0.94, 1.0, 1.0)
+	knob_style.set_border_width_all(3)
+	knob_style.set_corner_radius_all(38)
+	joystick_knob.add_theme_stylebox_override("panel", knob_style)
+	joystick_base.add_child(joystick_knob)
+
+func _on_joystick_gui_input(event: InputEvent) -> void:
+	if event is InputEventScreenTouch:
+		if event.pressed:
+			joystick_touch_id = event.index
+			_set_joystick_from_global(event.position)
+		elif joystick_touch_id == event.index:
+			_reset_joystick()
+	elif event is InputEventScreenDrag:
+		if joystick_touch_id == event.index:
+			_set_joystick_from_global(event.position)
+	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		if event.pressed:
+			joystick_touch_id = -2
+			_set_joystick_from_global(event.position)
+		elif joystick_touch_id == -2:
+			_reset_joystick()
+	elif event is InputEventMouseMotion and joystick_touch_id == -2:
+		_set_joystick_from_global(event.position)
+
+func _set_joystick_from_global(global_point: Vector2) -> void:
+	if joystick_base == null or joystick_knob == null:
+		return
+	var local_point: Vector2 = joystick_base.get_global_transform().affine_inverse() * global_point
+	var center := joystick_base.size * 0.5
+	var offset := (local_point - center).limit_length(joystick_radius)
+	move_input = offset / joystick_radius
+	joystick_knob.position = center - joystick_knob.size * 0.5 + offset
+	held["left"] = move_input.x < -0.18
+	held["right"] = move_input.x > 0.18
+	held["up"] = move_input.y < -0.18
+	held["down"] = move_input.y > 0.18
+
+func _reset_joystick() -> void:
+	joystick_touch_id = -1
+	move_input = Vector2.ZERO
+	for key in ["up", "down", "left", "right"]:
+		held[key] = false
+	if joystick_knob != null and joystick_base != null:
+		joystick_knob.position = joystick_base.size * 0.5 - joystick_knob.size * 0.5
 
 func _make_action_button(caption: String, symbol: String, button_size: Vector2) -> Button:
 	var b := Button.new()
