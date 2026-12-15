@@ -145,8 +145,11 @@ func _physics_process(delta: float) -> void:
 		stamina = maxf(0.0, stamina - 24.0 * delta)
 	else:
 		stamina = minf(100.0, stamina + 13.0 * delta)
-	player.velocity.x = direction.x * current_speed * move_strength
-	player.velocity.z = direction.z * current_speed * move_strength
+	# Smooth acceleration and braking make touch movement feel less abrupt.
+	var target_velocity := direction * current_speed * move_strength
+	var horizontal_acceleration := 19.0 if move_strength > 0.08 else 23.0
+	player.velocity.x = move_toward(player.velocity.x, target_velocity.x, horizontal_acceleration * delta)
+	player.velocity.z = move_toward(player.velocity.z, target_velocity.z, horizontal_acceleration * delta)
 	var stamina_label := get_node_or_null("HUD/Bottom/Stamina")
 	if stamina_label:
 		stamina_label.text = "اللياقة  %d%%" % int(stamina)
@@ -165,7 +168,8 @@ func _physics_process(delta: float) -> void:
 	_update_dribble_assist(delta, direction)
 	_update_opponents(delta)
 	if direction.length() > 0.1:
-		player.rotation.y = atan2(-direction.x, -direction.z)
+		var target_rotation := atan2(-direction.x, -direction.z)
+		player.rotation.y = lerp_angle(player.rotation.y, target_rotation, clampf(delta * 11.0, 0.0, 1.0))
 	var moving := move_strength > 0.12
 	if moving:
 		run_cycle += delta * 10.5
@@ -181,8 +185,10 @@ func _physics_process(delta: float) -> void:
 	else:
 		_update_real_player_animation(moving, sprinting)
 	if camera_pivot:
-		camera_pivot.global_position = camera_pivot.global_position.lerp(player.global_position + Vector3(0, 1.35, 0), 8.5 * delta)
-		camera_pivot.rotation.y = lerp_angle(camera_pivot.rotation.y, player.rotation.y + PI + camera_yaw_offset, 5.0 * delta)
+		var camera_follow_weight := clampf(8.5 * delta, 0.0, 1.0)
+		var camera_turn_weight := clampf(5.0 * delta, 0.0, 1.0)
+		camera_pivot.global_position = camera_pivot.global_position.lerp(player.global_position + Vector3(0, 1.35, 0), camera_follow_weight)
+		camera_pivot.rotation.y = lerp_angle(camera_pivot.rotation.y, player.rotation.y + PI + camera_yaw_offset, camera_turn_weight)
 	_check_goal()
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -619,10 +625,10 @@ func _update_real_player_animation(moving: bool, sprinting: bool) -> void:
 		player_anim.speed_scale = 1.0
 		_play_player_clip("Idle")
 	elif sprinting:
-		player_anim.speed_scale = 1.12
+		player_anim.speed_scale = lerpf(0.98, 1.28, clampf(move_input.length(), 0.0, 1.0))
 		_play_player_clip("Run")
 	else:
-		player_anim.speed_scale = 0.92
+		player_anim.speed_scale = lerpf(0.78, 1.02, clampf(move_input.length(), 0.0, 1.0))
 		_play_player_clip("Walk")
 
 func _build_ball() -> void:
